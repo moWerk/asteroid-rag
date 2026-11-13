@@ -30,8 +30,9 @@ per-entry labels.
 Held back on purpose: anything carrying a person's private words, machine and
 infrastructure records, hardware identifiers, and raw session transcripts. The
 corpus rule is that a RAG holds distilled knowledge, not logs.
-`platform_and_build.json` is published with ten lines redacted against the
-private original; the other six files are byte-identical to it.
+`platform_and_build.json` is published with eleven lines redacted against the
+private original and `qml_patterns.json` with one; the other five files are
+byte-identical to it.
 
 Knowledge in here came from AsteroidOS maintainers and contributors, named at
 the point of use where it is theirs. Correct the record by opening an issue.
