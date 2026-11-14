@@ -271,7 +271,7 @@
     },
     "vendor_kernel_patch_patterns": {
       "meta": {
-        "purpose": "Recurring shapes in how the fleet's experienced porters (Florent Revest/kido, MagneFire, MagneFire, casept) make a vendor Android kernel work under AsteroidOS. Written to replace exclusion-by-brute-force: when a driver refuses to probe or a subsystem misbehaves, match the symptom against a class here before starting a hypothesis run.",
+        "purpose": "Recurring shapes in how the fleet's experienced porters (Florent Revest/kido, MagneFire, casept) make a vendor Android kernel work under AsteroidOS. Written to replace exclusion-by-brute-force: when a driver refuses to probe or a subsystem misbehaves, match the symptom against a class here before starting a hypothesis run.",
         "derived_from": "Mechanical survey of every .patch file in meta-smartwatch. Recounted 2026-11-14 at c8c2f839: 350 patch files, author split MagneFire 96, FlorentRevest 73, casept 25; the remainder (Layton, Ts'o, Russell King, Dirk Mueller, Bergmann, Torvalds and others) are upstream authors whose patches are backport payload, not porter technique. The first survey (2026-08-16, 336 files) reported 57 patches under one of his names and 32 under another, as two porters. They are one: he authors under 'MagneFire' and under his own name, from two addresses, and one of the three spellings is RFC 2047 encoded in the From: line, so a count keyed on the raw string splits him three ways. Merge by address before counting anyone in this fleet.",
         "confidence": "confirmed for the individual patches (they exist and say this); inferred for the generalisation into classes"
       },
