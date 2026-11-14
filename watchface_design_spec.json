@@ -14,7 +14,7 @@
       "example": "// SPDX-FileCopyrightText: 2025 Your Name <github.com/yourhandle>\n// SPDX-License-Identifier: LGPL-2.1-or-later",
       "design_comments": "Design intent comments go immediately below the SPDX block as // lines. No blank // lines between paragraphs — qmlformat strips them. Block runs flush top to bottom.",
       "year_rule": "Use the file's original creation year. Do not update the year on refactoring passes. Refactoring-only passes do not warrant adding a copyright entry.",
-      "handle_rule": "github.com/moWerk is the correct handle. eLtMosen and el-t-mo@arcor.de are deprecated.",
+      "handle_rule": "github.com/moWerk is the correct handle. eLtMosen and an older address are deprecated.",
       "never_do": [
         "Never add a moWerk copyright line to a watchface authored by someone else.",
         "Never change the creation year to the refactor year.",
@@ -400,7 +400,7 @@
     "deploy_workflow": "scp source to build server devtool workspace → bitbake → scp IPK to watch → opkg force-reinstall → systemctl restart user@1000",
     "devtool_stale_workspace": "devtool status is canonical for auditing active workspaces. Stale workspaces silently override recipes. Run devtool reset <pkg> to clear.",
     "arc_watchface_note": "The arc watchface has been reworked for the watchface settings feature (PR AsteroidOS/unofficial-watchfaces#260): a lowercase arc.qml frontend selects one of 8 designs from a dconf index and exposes a settingsPage that cycles designs on tap; the base and 7 variant files moved into an arc/ subfolder. This established the multi-design structure rule, see watchface_settings_feature below.",
-    "retro_lcd_note": "retro-lcd is excluded pending license clearance from the original author Huntereb (Huntereb@lewd.pics)."
+    "retro_lcd_note": "retro-lcd is excluded pending license clearance from the original author Huntereb."
   },
   "git_workflow": {
     "branch_naming": "qt6-[watchface-name]",
