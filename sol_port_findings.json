@@ -1,0 +1,261 @@
+{
+ "sol_port_findings": {
+  "meta": {
+   "device": "sol (Google Pixel Watch 3)",
+   "started": "2026-07-12",
+   "purpose": "Session findings ledger + confidence bookkeeping for the LLM-driven sol port. Dead ends are first-class. NEVER referenced in upstream/in-repo docs — evidence is pasted inline into meta-sol/docs/ instead.",
+   "base_port": "meta-aurora (Pixel Watch 2), authored by kido",
+   "strategy_owner": "frankenport-first probe proposed by dodo = dodoradio",
+   "attribution_note": "Two people, not one: dodo=dodoradio=dodoradio, and MagneFire publishes as MagneFire. Settled from the asteroid-launcher history, where one address commits under both 'MagneFire' and 'MagneFire' while dodoradio's commits carry another. porting_guide.json's vertical_launcher entry conflated them as 'MagneFire (dodoradio)' and was corrected 2026-11-14.",
+   "last_updated": "2026-08-10",
+   "status": "MILESTONE 2026-08-10: AsteroidOS 2.2-nightly BOOTS AND RUNS on sol (Pixel Watch 3) with a userland adb shell. Working: our kernel + 91 modules, storage, USB/adb via the ported aurora usb-moded stack, our ext4 rootfs, switch_root, systemd through basic.target, mce with a live proximity sensor, and the display at native 456x456. Six root causes fixed, all hardware-confirmed: stale AUTOREV checkout, QCOM watchdog (11s bark, unpetted), debug-ramdisk arriving via the misc BCB, v4l_id wedged on a firmware-less Venus node, initramfs adbd blocking init_gfs, and a malformed gadget serial. OPEN: an unexplained reset at ~157s uptime; multi-user.target was blocked by bluebinder (now removed for bring-up); the CPU never suspends and sits pinned at 1708 MHz; and the launcher still needs sol-lxc-android + sol-libui-compat-layer, where the A14-arm64-vendor-blobs vs 32-bit-userland question must finally be answered. Branch sol-port-seluna is LOCAL AND UNPUSHED; full-disk backup verified byte-identical across two dumps at /mnt/store/watch-archive/hosttools-dumps/original-sol.7z."
+  },
+  "confirmed": [
+   {
+    "topic": "sol_soc_is_monaco",
+    "confidence": "confirmed",
+    "evidence": "sol vendor.img build.prop ro.board.platform=monaco, ro.soc.model=monaco, ro.soc.manufacturer=QTI (both A14 AW2A.240903 and A17 CP2A.260603). Identical to aurora vendor.img ro.board.platform=monaco. => same SoC as aurora (Pixel Watch 2)."
+   },
+   {
+    "topic": "sol_version_rungs",
+    "confidence": "confirmed",
+    "evidence": "Google factory build.props: aurora TWD9.240405=A13/sdk33; sol AW2A.240903.001.A4=A14/sdk34 (launch, require version-bootloader=seluna-0.5 = device current); sol CP2A.260603.001.s1=A17/sdk37 (latest). A16/WearOS6 exists between (web)."
+   },
+   {
+    "topic": "fleet_halium_ceiling_is_aurora_a13",
+    "confidence": "confirmed",
+    "evidence": "grep of all meta-smartwatch: meta-aurora is the ONLY *-lxc-android layer; only libhybris-a13-hooks.patch exists (no a14+). All other machines PREFERRED_VERSION_android = marshmallow/nougat/oreo/pie (<=A9). => A14+ is new territory for the project."
+   },
+   {
+    "topic": "sol_partition_layout",
+    "confidence": "confirmed",
+    "evidence": "fastboot getvar all: GKI A/B, system NO slot (dynamic super), boot/vendor_boot/vendor_kernel_boot=0x4000000(64MiB), init_boot=0x800000(8MiB), dtbo=0xa00000(10MiB), unlocked:no secure:yes. Factory image ships dynamic partitions individually + super_empty.img (no packed super)."
+   },
+   {
+    "topic": "aurora_base_structure",
+    "confidence": "confirmed",
+    "evidence": "meta-aurora = GKI 5.15.144 (UBPorts kernel-for-google-eos, halium-13.0, config gki_defconfig+monaco_GKI.config+sw5100.fragment) + LXC-Android container + aurora-vendor-mount (dm-linear super tables hardcoded from a running UBPorts install; modem firmware_mnt is load-bearing for WiFi AND BT) + aurora-boot-images (board-agnostic vkb assembler + device-specific static DTB/modules/offsets). New-board checklist documented in aurora-boot-images README."
+   },
+   {
+    "topic": "kmi_matrix_resolved",
+    "confidence": "confirmed",
+    "evidence": "vermagic/Linux-version from factory imgs (strings, 2026-07-12): aurora A13 = 5.15.144 android13 (src-built); sol A14 AW2A.240903 = vermagic 5.15.148-android14-11-gda414c648325-ab12092930 SMP preempt mod_unload; sol A17 CP2A.260603 boot.img = Linux 6.6.118-android15-8-ge6d21220be73 clang18, vendor_dlkm vermagic 6.6.118-android15-8-ga463aa0f415b ... modversions aarch64. => vermagic differs on every axis; NO .ko cross-loads. Kernel+its vendor_dlkm/vkb modules are a matched per-image set. dodo hazard CONFIRMED."
+   },
+   {
+    "topic": "frankenport_targets_a14_not_a17",
+    "confidence": "confirmed",
+    "evidence": "DECISION: build frankenport on sol A14 (kernel 5.15, same major.minor as aurora 5.15.144 => aurora's 5.15/android13 config fragments monaco_GKI.config+sw5100.fragment + libhybris a13-hooks maximally reusable; delta = android13->android14 + sublevel .144->.148, small). A17 is 6.6/android15 = kernel-major jump, no reuse path, reserved as stretch target after A14 boots. aurora contributes USERSPACE glue + recipe scaffolding ONLY, never a .ko."
+   },
+   {
+    "topic": "2026_07_conclusion_was_wrong_foundation_does_probe",
+    "confidence": "confirmed",
+    "evidence": "Recovered a real kernel log of a failed AsteroidOS boot from the logdump partition (mmcblk0p2). It shows the kernel booting, OUR init running, '149 platform drivers registered', and the SoC foundation UP (qcom-scm, SPMI/PMIC pm5100, i2c_geni, drm_dsi_ctrl, dsi_phy, qcom-cpufreq-hw, qseecom, smcinvoke, google_battery, sw5100_bms, google_charger, msm_geni_serial all probing), device alive 700+s. The 2026-07 claim 'modules load but NO SoC platform device probes / the foundation never comes up' is FALSE and drove ~2 weeks of wasted kernel rebuilding. It was inferred from the only two symptoms observable from outside (no storage, no USB), which happened to be the only two failures."
+   },
+   {
+    "topic": "root_cause_stock_kernel_has_no_devtmpfs",
+    "confidence": "confirmed",
+    "evidence": "sol's STOCK kernel is built '# CONFIG_DEVTMPFS is not set' (read on-device from /proc/config.gz). Android does not need it: ueventd creates /dev nodes. Our initramfs does 'mount -t devtmpfs devtmpfs /dev' and ships ZERO static /dev nodes, so with the stock kernel /dev stays COMPLETELY EMPTY. Fatal and silent: /dev/mmcblk0* can never appear however well the eMMC probes (init hangs forever in 'while [ ! -e /dev/$sdcard_partition ]', and the misc log sink can never work), and with no /dev/kmsg 'echo > /dev/kmsg' merely CREATES A REGULAR FILE and succeeds, so every info() message vanishes instead of erroring. /proc/sysrq-trigger still works (procfs), which is why forced panics fired. => the stock-kernel frankenport shortcut is INVALID; sol MUST build its kernel from source, i.e. kido's from-source architecture is REQUIRED for a reason unrelated to KMI. FIX: CONFIG_DEVTMPFS=y + CONFIG_DEVTMPFS_MOUNT=y in sw5100.fragment."
+   },
+   {
+    "topic": "sol_is_monacop_swp_not_plain_monaco",
+    "confidence": "confirmed",
+    "evidence": "/sys/devices/soc0/soc_id = 517 (0x205) = MONACOP; fastboot getvar reports 'variant: SWP EMMC'. sol's vendor_kernel_boot DTB is TWO concatenated FDTs: MonacoP (msm-id 0x205) + Monaco (0x1e6). aurora ships the SAME pair, so aurora is MonacoP too => same SoC variant, premise intact. Both DTBs use identical qcom,monaco-* compatibles. NOTE aurora's recipe (and ours) runs fdtput on the concatenated file, which silently truncates it to FDT#1 only — harmless on an SWP unit, latent on a Monaco one."
+   },
+   {
+    "topic": "sol_userspace_is_32bit_like_aurora",
+    "confidence": "confirmed",
+    "evidence": "ro.product.cpu.abilist=armeabi-v7a,armeabi and ro.zygote=zygote32 => 32-bit userspace, so the armv7 AsteroidOS + libhybris approach is correct. CONFIG_COMPAT=y in both the seluna and eos kernels, so an armv7 /init can exec."
+   },
+   {
+    "topic": "aurora_board_data_must_not_be_reused_for_sol",
+    "confidence": "confirmed",
+    "evidence": "The same class of bug appeared in FOUR places. (1) modules.load: aurora's 116-entry list put sdhci-msm at 71 with deps cqhci(72)/qcom-scm(73) AFTER it and sdhci-msm-scaling not shipped at all -> 'get slot index failed -19', no iommu group, no ICE, no mmc0; dwc3-msm at 58 without phy-msm-ssusb-qmp; smem at 16 before its softdep qcom_hwspinlock at 77. sol's own stock order is 82 modules, dependency-correct (hwspinlock BEFORE smem), captured from stock's 'init: Loading module' dmesg. (2) vkb manifest: aurora's 141 entries list 51 modules sol lacks and miss 8 sol needs. sol's own set is 98. (3) extcon gate module is google_extcon_shim on sol (aurora's google-extcon-usb-shim does not exist), so stock's cmdline google_extcon_usb_shim.usb_force_disable_boot=1 is a NO-OP; sol needs BOTH sysfs attrs force_disable=0 AND spoof_connected=1 (no real USB connect event on the cradle). (4) touch is nt383x0 (gated on lowercase-x CONFIG_TOUCHSCREEN_NT383x0), not aurora's nt38350."
+   },
+   {
+    "topic": "seluna_vs_eos_source_layout_differences",
+    "confidence": "confirmed",
+    "evidence": "sol is Google's 'seluna' platform, aurora is 'eos' — separate kernel/msm branches (android-msm-seluna-5.15-android14-wear, 5.15.148) and separate device repos, though they share google-modules/soc/msm. Concrete build-visible differences: the extcon shim moved from soc/msm/usb_shim (empty on seluna) to soc/msm/drivers/extcon/google; the novatek touch repo carries both nt38350 (stub, no Makefile) and nt383x0 (real); mmrm's Kbuild has 'obj-m += test/' but the branch ships no test/ sources; securemsm's smcinvoke/compat/trace_smcinvoke.h hardcodes SMCINVOKE_TRACE_INCLUDE_PATH to the AOSP tree layout (#ifndef-guarded, so overridable). All 5 aurora kernel patches DO apply cleanly to seluna 5.15.148; the 6 aurora A13 MODULE patches do not."
+   },
+   {
+    "topic": "diagnostic_channels_on_sol_are_almost_all_closed",
+    "confidence": "confirmed",
+    "evidence": "logdump (mmcblk0p2) holds the UEFI/ABL bootloader log plus only the FIRST ~124 kernel lines (~t=1.7s) and is level-filtered (no 'init:' lines at all) — the one 12606-line full capture was a NON-REPRODUCIBLE one-off. ramoops is registered as a live console (/proc/consoles shows 'ramoops-1 -W-') but the region is wiped every boot (androidboot.ramdump=disabled) so /sys/fs/pstore is always empty; emmc_dload is permission-denied even under setenforce 0. sol's stock kernel has NO VT/FB/fbcon, so console=tty0 cannot show anything on screen (our own kernel sets CONFIG_VT=y/CONFIG_FB=y, which changes this). /dev/kmsg is not writable from rooted stock. misc needs storage and USB needs dwc3 — both were the broken things. USEFUL WORKAROUND: a panicking initramfs SELF-RECOVERS (CONFIG_PANIC_TIMEOUT=-1 reboots at once and the A/B retry counter drains slot B back to stock/fastboot) so no fastboot key-combo is needed; and 'did execution reach point X' can be read with zero log channel via 'fastboot getvar slot-retry-count:b / slot-unbootable:b' plus drain timing."
+   },
+   {
+    "topic": "sol_builds_from_source_2026_08_08",
+    "confidence": "confirmed",
+    "evidence": "bitbake sol-boot-images completes: boot.img 24.4MB (own kernel), vendor_kernel_boot.img 13.9MB, init_boot.img 5.9MB, with the vkb assembler reporting 'KMI gate PASSED (93 modules @ CRC 0x35fbfdde)'. CONFIG_DEVTMPFS=y/_MOUNT=y verified in the built .config. Build is NATIVE on the build host via buildtools/environment-setup-x86_64-pokysdk-linux, NOT podman. EXT_MODULES is pruned to a FIRST-BOOT SUBSET: only 16 techpack modules are in sol's vkb, so audio/video/bt/mm/mmrm/dataipa/datarmnet/wlan+qcacld are NOT built (qcacld is the largest build and WLAN is post-boot). @drop'd in the vkb manifest for now: msm_drm, mcu_display (display techpack not built), smcinvoke_dlkm, qseecom_dlkm (securemsm needs the trace-path override), and proxy-consumer."
+   },
+   {
+    "topic": "do_not_enable_regulator_proxy_consumer",
+    "confidence": "confirmed",
+    "evidence": "The vkb assembler aborts with 'proxy-consumer.ko not built in k-source' because sol's stock vkb ships it. Do NOT fix that by setting CONFIG_REGULATOR_PROXY_CONSUMER: sw5100.fragment unsets it deliberately and documents why — with it set, the GDSC proxy path does regulator_get(proxy) on an RPM regulator that is not up when the clock controllers probe, returning -517 forever => no GCC clocks => dead display and broken eMMC bus-scale => boot hang. sol's STOCK kernel does ship it and survives via deferred-probe retry (stock dmesg shows 'Failed to register GCC clocks' then 'Registered GCC clocks' 43ms later), but aurora's config is the proven monaco bring-up. @drop the module instead."
+   },
+   {
+    "topic": "icecc_cluster_defects",
+    "confidence": "confirmed",
+    "evidence": "See HANDOVERS/20260808_icecc_first_use_findings.md and the sysadmin's 20260808_icecc_defect_b_root_cause.md. (A) icecc.bbclass set_icecc_env dies on an ABSOLUTE KERNEL_CC: it builds the wrapper symlink by string concatenation (line ~369) and catches only FileExistsError -> FileNotFoundError. Fix: name the compiler by BARE name in KERNEL_CC. (B) kernel/module compiles cannot distribute: icecream sets seen_md on -Wp,-MD,<path> but never parses the path, so arg.cpp:837 synthesises its own -MF (empty.d instead of .empty.o.d) and fixdep dies. clang-specific because -frewrite-includes sends the compile fully remote. Fix is CLIENT-SIDE ONLY (a 2-line patch on the builder). Worked around with ICECC_DISABLED=1 on linux-sol AND linux-sol-modules. Distribution otherwise verified working: 168k+ jobs across 3 hosts, the build host at load 2.8 while ~6600 LLVM objects compiled remotely."
+   },
+   {
+    "topic": "logdump (mmcblk0p2) is sol's real diagnostic channel, and it works on storage-down boots",
+    "confidence": "confirmed 2026-08-08 on hardware (3 separate captures read back from rooted stock)",
+    "evidence": "Reading `dd if=/dev/block/by-name/logdump bs=1M count=8 | strings` from stock returns OUR OE kernel's boot log (`Linux version 5.15.148 (oe-user@oe-host) (clang 20.1.2)`), wrapped in DBGC markers = a bootloader-side container. INFERRED: seluna flushes the persistent RAM console into logdump across reset. This CORRECTS meta-sol/docs/sol-hardware-harvest.md, which claims logdump is written by the running kernel only after storage is up and so 'a storage-down boot never reaches it'. Booting stock afterwards does NOT clobber it. CAVEAT, confirmed: it captures the MANUAL POWER-CYCLE path, not the sysrq-panic path -- a panic-looping boot left logdump untouched. So diagnostic boots must END IN A HANG, not `echo c > /proc/sysrq-trigger`."
+   },
+   {
+    "topic": "loglevel=6 on sol's cmdline suppressed KERN_INFO in EVERY log this port ever captured",
+    "confidence": "confirmed 2026-08-08 (source-verified per message + reproduced by fixing it)",
+    "evidence": "sol's cmdline carries loglevel=6; the console prints levels STRICTLY BELOW 6, so all pr_info/dev_info is dropped before reaching the RAM console. Present in our captures: arm-smmu 'probing hardware configuration' (dev_notice=5), 'Failed to register GCC clocks' (dev_err=3). Absent: 'Registered GCC clocks' (gcc-monaco.c:3218, dev_info=6), 'Registered RPM clocks' (clk-smd-rpm.c:1476), 'Registered Monaco ICC' (monaco.c:1699). Not one KERN_INFO line existed in the 94-line capture; the older 5.15.144 evidence log has the same skew. CONSEQUENCE: a driver that fails once and RECOVERS on a deferred-probe retry is indistinguishable from one that never recovers, because the failure is err and the recovery is info. FIX: `echo 7 > /proc/sys/kernel/printk` as the first action in init.sh (7 admits INFO, excludes DEBUG so a flood cannot wrap the RAM console). Capture went 94 -> 318 -> 1048 lines. RULE: never again treat absence of a line in a sol log as evidence without checking its printk level."
+   },
+   {
+    "topic": "'Failed to register GCC clocks' on sol is a BENIGN TRANSIENT, not a fault",
+    "confidence": "confirmed 2026-08-08 (stock and ours side by side)",
+    "evidence": "Stock prints the identical dev_err at 1.415s and then 'Registered GCC clocks' at 1.458s -- 43ms later, once rpm-smd-regulator has registered the pm5100_* regulators. gcc_monaco_probe -> qcom_cc_really_probe -> clk_regulator_init() returns -EPROBE_DEFER until then. Ours does the same (1.4088s success with loglevel=7). This very likely also explains the CONFIG_REGULATOR_PROXY_CONSUMER rationale recorded in meta-sol sw5100.fragment ('-517, never resolves') -- an err line read without its info-level recovery through the loglevel=6 filter. Dropping proxy-consumer is harmless either way (proxy-consumer.h stubs devm_regulator_proxy_consumer_register() to return 0; stock itself logs 'failed to register proxy consumer, ret=-517' and boots), but the STATED REASON in the fragment is wrong and should be corrected."
+   },
+   {
+    "topic": "sol's foundation, clocks, interconnect and eMMC storage ALL work on our own kernel",
+    "confidence": "confirmed 2026-08-08 on hardware",
+    "evidence": "With loglevel=7: Registered RPM clocks 1.396s, Registered GCC clocks 1.4088s, Registered GPU CC clocks, 6x Registered Monaco ICC, full pm5100_* regulator set, then 'mmc0: new HS400 Enhanced strobe MMC card' 1.5667s and 'mmcblk0: mmc0:0001 JUBPSA 29.3 GiB' + boot0/boot1/rpmb. Later DIAG: mmcblk_nodes=85 rootdisk=yes. This KILLS the long-standing 'storage never enumerates' premise. Earlier DIAG reported mmcblk=[] only because it ran at 1.525s, 42ms before the card enumerated; a second DIAG line vanished entirely because /dev/kmsg TRUNCATES A SINGLE WRITE AT ~1KB and `ls -d /dev/mmcblk*` expands to ~90 partitions. Also cleared as red herrings, all present in stock's working boot: qsmmuv500-tbu 'invalid path=-517' + 'TBU failed probe', and sdhci_msm 'nvmem cell get failed'/'TCXO clk not present'/'Failed to get bus_scale data'."
+   },
+   {
+    "topic": "AsteroidOS never runs a second-stage init, so 16 modules shipped in sol's vendor_kernel_boot are never loaded",
+    "confidence": "confirmed 2026-08-08",
+    "evidence": "modules.load.sol was captured from stock's `init: Loading module` lines, which total exactly 82 -- stock's FIRST-STAGE set. Stock loads the rest later from second-stage init via modprobe out of /vendor (~10.2s; there is even an SELinux denial for comm=modprobe at 10.247s). AsteroidOS stays in the initramfs (debug-ramdisk) and never reaches a second stage, so those are never loaded at all. This is structural to the design, not a transcription error. Never-loaded set: google-battery, google-bms, google-charger, google-extcon-shim (preloaded separately, fine), gvotable, i2c-msm-geni, logbuffer, msm_gpi, pinctrl-spmi-gpio, qcom-spmi-adc5-gen3, qcom-vadc-common, qpnp-power-on, qpnp-smblite-main, qti-qbg-main, sw5100_bms, touch_nt383x0."
+   },
+   {
+    "topic": "sol's USB/adb depends on the PMIC charger via the extcon shim -- the full chain",
+    "confidence": "confirmed 2026-08-08 (DT phandle resolved on hardware + driver source traced)",
+    "evidence": "google-extcon-shim probe calls supplier_notification_setup() -> get_supplier_extcon(), resolving DT property `google,supplier-extcon`. On sol that phandle is 0x134 = /soc/qcom,spmi@1c40000/qcom,pm5100@0/qcom,qpnp-smblite (DT label pm5100_charger) -- read directly from stock /proc/device-tree. On -EPROBE_DEFER the driver RETURNS SILENTLY, so the only symptom is 'Shim start force disabled:1' repeating ~30x with no error (each attempt also burns an extcon index via setup_own_extcon(), which is why the sole surviving extcon is numbered extcon31). CHAIN: qpnp-smblite registers extcon -> shim probe completes -> msm-dwc3 binds 4e00000.hsusb -> on connect it creates the `dwc3 4e00000.dwc3` child -> UDC appears -> adb. Stock does exactly this at 10.30s and 25.67s. NOTE: `dwc3 bound=[]` is EXPECTED until connect; only `msm-dwc3 bound=[]` is the anomaly."
+   },
+   {
+    "topic": "CURRENT BLOCKER: no pm5100 child device is ever created on our boots (ours 0, stock 52)",
+    "confidence": "confirmed 2026-08-08 on hardware; mechanism narrowed, not yet root-caused",
+    "evidence": "Adding the charger chain to modules.load.sol (82->93) loaded all 11 modules but did NOT bring up USB. Zero lines matching 'pm5100@0:' in our capture vs 52 on stock. The SPMI arbiter is fine in both ('spmi spmi-0: PMIC arbiter version v5 (0x50020000)'). What is missing is the MFD layer: drivers/mfd/qcom-spmi-pmic.c:pmic_spmi_probe() ends in devm_of_platform_populate(), which is what creates ...pm5100@0:rtc@6400, :qcom,qpnp-smblite, :google,bms, :pinctrl@8800 etc. RULED OUT so far: pm5100's compatible is 'qcom,spmi-pmic' and IS in the driver match table; qcom-spmi-pmic.ko is shipped, loads without error, carries alias of:N*T*Cqcom,spmi-pmic, and its dep qti-regmap-debugfs loads before it; pm5100@0 has NO phandle properties at all (only #address-cells/#size-cells/compatible/name/reg) so fw_devlink.strict=1 cannot be blocking it. On stock /sys/bus/spmi/devices/0-00 -> driver pmic-spmi. Remaining three-way split, to be settled by /sys/kernel/debug/devices_deferred (which carries the deferral REASON string): 0-00 never created / created but probe never runs / probe runs and fails before populate. gpio-keys' 'deferred probe timeout' spam is DOWNSTREAM of this same blocker (its device pinctrl@8800 is a pm5100 child) and is a free regression signal. sw5100_bms 'no symbol version for create_votable' is NOT fatal (kernel/module.c:1285 'Broken toolchain. Warn once, then let it go..' -> return 1); it is a KBUILD_EXTRA_SYMBOLS gap between google-modules/bms/misc and google-modules/bms, hygiene only."
+   },
+   {
+    "topic": "THE BOOTLOOP: QCOM Apps Watchdog, armed by us and petted by nobody",
+    "confidence": "confirmed 2026-08-09, root-caused from logdump + kernel config, fix verified on hardware",
+    "evidence": "CONFIG_QCOM_WATCHDOG_BARK_TIME=11000 / PET_TIME=9360, `msm_watchdog f017000.qcom,wdt: QCOM Apps Watchdog Initialized` at 0.829s, and the kernel log ENDS at 11.161883s with `sched: RT throttling activated` -- no panic, no oops, i.e. a hardware reset exactly at the bark time. Matches the measured ~33-39s reboot period (~22s bootloader + 11s Linux). modules.load.sol loaded qcom_wdt_core.ko + qcom_soc_wdt.ko because it was copied from stock's list (stock modules.load.charger lines 22-23); Android pets /dev/watchdog, AsteroidOS does not. FIX: both commented out in modules.load.sol (93->91 modules). Reboot loop GONE, confirmed. Long-term fix is to PET it (systemd RuntimeWatchdogSec=), never to re-add blind. WHY IT HID FOR HOURS: an idle initramfs survived 5.8h on the same slot because idle keeps the pet path inside 9.36s; only a real userland boot misses the deadline."
+   },
+   {
+    "topic": "DISPLAY: sol is 456x456, and the framebuffer size must be PAGE-ALIGNED",
+    "confidence": "confirmed 2026-08-09 on hardware; first correct AsteroidOS rendering on sol",
+    "evidence": "sol-boot-images.bb injected /cont-splash-fb with width 384/height 384/stride 1536/reg size 0x90000 -- byte-identical to meta-aurora INCLUDING the comment, i.e. an unverified Pixel Watch 2 carryover. sol's own bootloader states `DisplayDxe: Resolution 456x456 (1 intf)` (read from logdump). Panel is wj014sgm / FL22-BOE-WJ014SGM, which lives in the dtbo partition and is therefore NOT in vkb-base.dtb -- that file only carries an unrelated RM69090 node (368x448) which must NOT be used. Stride 1536 vs a real 1824-byte row = diagonal stripes in roughly the right colours. SECOND BUG, exposed by fixing the first: the exact frame 456*1824=831744 (0xCB100) is 203.06 pages, and psplash mmaps with a PAGE-ROUNDED length, so it overran smem_len -> `Error cannot mmap framebuffer : Invalid argument` -> psplash exited and only the Google logo remained. Round up to 0xCC000 (204 pages exactly). Aurora's wrong 0x90000 was coincidentally 144 pages, which is why the WRONG geometry still drew something and the RIGHT geometry drew nothing. FINAL: reg <0 0x5c000000 0 0xCC000>, width 456, height 456, stride 1824. Side benefit: psplash-write works, so the watch screen is usable as a status channel from a shell."
+   },
+   {
+    "topic": "debug-ramdisk was never ours to rely on -- it comes via the misc BCB, and gating adbd on it blinded us",
+    "confidence": "confirmed 2026-08-09; Kido was right and my firmware claim is withdrawn",
+    "evidence": "Kido: 'I see no reason why debug-ramdisk should be provided by anything before Asteroid... you should triple check.' Correct. It is in NONE of our artifacts: CONFIG_CMDLINE is only `systempart=... datapart=... console=tty0` (CMDLINE_EXTEND=y), boot.img and vendor_kernel_boot cmdline fields are empty, the PATCHED DTB we ship has no such token in /chosen/bootargs, the vkb bootconfig section is size 0, and vendor_boot_a/_b are byte-identical without it. It was present for most of bring-up and VANISHED after a WearOS factory reset -- which clears the misc bootloader control block -- and sol's bootloader log shows `Partition: misc` immediately followed by `Cmdline:`. Because init.sh gated adbd on that flag, losing it silently removed our only diagnostic channel and also stopped the 'sticky' debug build from parking. FIX: adbd now starts UNCONDITIONALLY on sol. Also NOTE (Kido): the canonical meta-asteroid init.sh calls /usr/bin/adbd with NO '&', so it blocks and never reaches switch_root either -- canonical debug-ramdisk IS effectively sticky, and my earlier 'restored canonical behaviour' framing was wrong; backgrounding adbd and falling through is a NEW behaviour introduced for sol."
+   },
+   {
+    "topic": "Diagnostic technique that unlocked everything: a fixed initramfs hold window",
+    "confidence": "confirmed 2026-08-09, used repeatedly",
+    "evidence": "Failures past switch_root were invisible: adbd dies with the old namespace and each attempt to catch the accidental ~1s window cost mo a 30-second two-button hold. FIX: init.sh now holds for 120s (SOL_INITRAMFS_HOLD) AFTER the rootfs is mounted at $BOOT_DIR but BEFORE the /proc,/sys move and switch_root, with adbd alive. In that window you are root with /dev, /proc, /sys and the mounted rootfs all available. It paid for itself three times in one visit: read `DisplayDxe: Resolution 456x456` out of logdump, pulled the rootfs systemd journal, and ran psplash by hand to capture its mmap error verbatim. RULE: one gesture per FACT, not one gesture per GUESS. Companion techniques: (a) `adb exec-out dd if=/dev/mmcblk0p2` reads logdump = the PREVIOUS boot's full console, the only channel that survives a userland that cannot talk to us; (b) fail() now HOLDS instead of rebooting -- the upstream 15s-sleep-then-reboot turned one diagnosable failure into a self-erasing bootloop that also burned A/B retries."
+   },
+   {
+    "topic": "USERLAND USB: aurora already solved this and meta-sol has NO usb-moded handling at all",
+    "confidence": "confirmed 2026-08-09 by reading meta-aurora + PRs #311/#318/#321; not yet ported",
+    "evidence": "Symptom on sol: adb shows the device `offline`, gadget enumerates as 18d1:d002 then flaps (android-tools-adbd has Restart=on-failure, each restart re-runs android-gadget-setup). meta-aurora's usb-moded_%.bbappend documents this EXACT failure in point 8: 'Auto-start at basic.target races our adbd-prepare with usb-moded configfs_set_function and ends up with adbd holding the abstract socket local:5037 without a valid /dev/usb-ffs/adb/ep0.' Aurora's answer is nine files: init_gfs + init_gfs.service (stage the g1 skeleton, because usb-moded configfs_probe() bails without it), 10-aurora-android-tools.preset (DISABLE adbd auto-start so it starts only via usb-moded appsync), adbd-prepare.service (pre-create functions/ffs.adb; no [Install]), dyn-modes/adb_mode.ini (sysfs_value=ffs.adb -- configfs rejects a function name without a '.'), run/adb-startserver.ini, aurora-defaults.ini (deliberately NOT named usb-moded.ini: usb-moded unlink()s that after migrating to /var/lib, which is tmpfs on AsteroidOS), 99-aurora-no-configfs.conf (clears the upstream android-tools drop-in that would build a SECOND gadget), and a patch waiting for FunctionFS FFS_ACTIVE before configfs_set_udc. MY MISTAKE, recorded: I 'fixed' this by creating /etc/usb-debugging-enabled from init.sh, which ENABLES precisely the auto-start aurora disables. The file IS needed (adbd-prepare is conditioned on it) but only as part of the whole stack. NEXT WORK ITEM: port that stack to meta-sol."
+   },
+   {
+    "topic": "Flash the slot WearOS booted from -- sol is slot A, we were using B",
+    "confidence": "inferred from aurora PR #311 discussion + sol's own fastboot vars; NOT yet tested on sol",
+    "evidence": "PR #311: mo reported slot_b failing and slot_a working; Kido: 'it should be whatever slot android flashed to'; mo: 'the slot wearos was flashed to should be selected once it was booted successfully.' On sol, current-slot=a and slot-successful:a=yes, and we flashed slot B throughout. A slot marked successful does NOT get its retry counter counted down, which is very likely why slot B repeatedly degraded to `slot-unbootable:b: yes` after 7 boots and fell back to stock -- a confound that made several boots look like failures when they were retry exhaustion. Kido does not own slot logic (he wrote aurora's instructions for a slot change that turned out unnecessary), so treat the PR THREAD, not the instructions, as the source. COST of switching: slot A currently holds our stock-WearOS fallback."
+   },
+   {
+    "topic": "MILESTONE: AsteroidOS 2.2-nightly BOOTS AND RUNS on sol, with a userland adb shell",
+    "confidence": "confirmed 2026-08-10 on hardware, shell captured",
+    "evidence": "adb shell on the running watch: PRETTY_NAME=\"AsteroidOS 2.2-nightly\", uptime 157s. Active targets: basic.target sysinit.target local-fs.target network.target nss-lookup.target paths.target remote-fs.target slices.target sockets.target swap.target timers.target usb-gadget.target getty.target. Only two failed units, both known-benign: swclock-offset-boot (RTC unset) and systemd-modules-load (BT modules Permission denied). mce is live and functional -- 'cpu-keepalive started', and 'proximity: CLOSED -> OPEN' i.e. a real sensor reporting. usb-moded owns the gadget (enumerates as Manufacturer=AsteroidOS, Product=sol) and drives adbd through appsync. Display renders correctly at native 456x456."
+   },
+   {
+    "topic": "v4l_id wedged on a firmware-less Venus V4L2 node -- the 'logo sits forever' hang",
+    "confidence": "confirmed 2026-08-09, fixed and verified",
+    "evidence": "rcu_preempt stall, 'task:v4l_id state:R running task pid:853', t=619697 jiffies, uptime 2600s+ with NO reboot (a hang, not a crash). NOTHING of ours loads it: udev auto-loads msm_video by modalias (of:N*T*Cqcom,msm-vidc) when 5a00000.qcom,vidc appears; it cannot init because venus_v6.mbn lives in the unmounted Android vendor partition ('Direct firmware load for venus_v6.mbn failed with error -2') but still registers a V4L2 node; v4l_id blocks in the driver forever, wedging udev coldplug -> sysinit -> everything. FIX: /etc/modprobe.d/sol-blacklist.conf shipped by sol-modules-autoload with BOTH 'blacklist msm_video' AND 'install msm_video /bin/false' -- blacklist alone does not stop udev's modalias autoload."
+   },
+   {
+    "topic": "init_gfs's serial extraction produced GARBAGE on sol and silently broke adb identity",
+    "confidence": "confirmed 2026-08-10, fixed and verified on hardware",
+    "evidence": "aurora's init_gfs does `sed 's/.*androidboot.serialno=//' | sed 's/ .*//'`. sed leaves a non-matching line UNTOUCHED, and sol's cmdline has NO androidboot.serialno=, so the 'serial' became the first token of the whole cmdline. The watch enumerated as SerialNumber=systempart=/dev/mapper/system -- gadget visible on USB but never listed by `adb devices`. FIX: match explicitly with a case statement before extracting, fall back to /proc/device-tree/serial-number, then to a fixed 0123456789ABCDEF, and reject anything non-alphanumeric. Verified against both cmdline shapes (sol -> fallback, aurora-style -> correct extraction)."
+   },
+   {
+    "topic": "Our initramfs adbd holding the UDC blocked init_gfs in D state",
+    "confidence": "confirmed 2026-08-09/10, fixed",
+    "evidence": "Boot ended at 'init_gfs: unbinding 4e00000.dwc3 from /config/usb_gadget/adb/UDC' followed by 'INFO: task init_gfs:878 blocked for more than 120 seconds' (then 241s). meta-sol starts adbd unconditionally and kept it across switch_root, so init_gfs's teardown -- DORMANT on aurora, whose initramfs does not run adbd -- blocked on a live holder. FIX: init.sh releases USB AFTER the bring-up hold and before switch_root (unbind UDC, kill adbd, umount /dev/usb-ffs/adb), preserving the diagnostic window. NOTE: an earlier attempt at exactly this looked like a failure (no userland USB at all) only because the usb-moded stack did not exist yet to take over -- a fix that fails for lack of its counterpart is not a wrong fix."
+   },
+   {
+    "topic": "bluebinder blocks multi-user.target forever without the Android container",
+    "confidence": "confirmed 2026-08-10 by systemctl list-jobs on the running watch",
+    "evidence": "JOB/UNIT/STATE: 227 user@1000.service start running; 1 multi-user.target start waiting; 100 bluebinder.service start running. bluebinder.service is WantedBy=multi-user.target with Restart=always and ExecStartPre=/usr/sbin/bluebinder_wait.sh, and After=android-system.service. It can never succeed while sol-lxc-android is commented out: the wait script loops on 'library \"liblog.so\" not found' / 'Waiting for bluetooth service', and Restart=always defeats its own TimeoutStartSec=60, so the job never settles. Removed from sol.conf IMAGE_INSTALL for bring-up; re-add together with sol-lxc-android, never before."
+   },
+   {
+    "topic": "sol runs pinned at max CPU frequency and never suspends -- inherited stock cmdline",
+    "confidence": "observed 2026-08-10 via asteroid-docking-bay Diag panel; cause inferred, not yet fixed",
+    "evidence": "a-d-b Diag on the running watch: 'never suspends', SUSPENDS 0 OK / 0 FAILED this boot, 'no wakeup accounting', and CPU RESIDENCY showing 1708 MHz at 100% with 614/864/1363 MHz all at 0%. INFERRED cause: sol's cmdline carries `cpufreq.default_governor=performance`, inherited from stock WearOS via vendor_boot (we never set it; our CONFIG_CMDLINE is only systempart/datapart/console). Not fixable by prepending to CONFIG_CMDLINE since the bootloader's copy comes later and later wins -- needs a runtime governor write or a udev/systemd rule. Pathological on a watch (heat, drain) and a candidate contributor to the unexplained ~157s reset. Same class as the watchdog and Venus: stock's configuration without stock's userland."
+   },
+   {
+    "topic": "seluna slot metadata: set_active CLEARS successful, but retry-count does NOT decrement per boot",
+    "confidence": "confirmed 2026-08-09/10 by direct fastboot getvar measurement",
+    "evidence": "Before flashing slot A: slot-successful:a=yes. Immediately after `fastboot set_active a`: slot-successful:a=no. So choosing the slot WearOS booted from buys nothing once you set_active it. SEPARATELY, and reassuringly: slot-retry-count:a stayed at 7 across many failed boot cycles, so seluna does NOT decrement per boot attempt the way stock Android A/B does -- the feared silent fallback to a stale slot did not occur. Kido does not own slot logic (he wrote aurora's instructions for a slot change that turned out unnecessary); treat the PR #311 thread, and now these measurements, as the source."
+   },
+   {
+    "topic": "RESOLVED: sol's A14 vendor blobs are 32-bit ARM -- the 64/32 fear does NOT apply, aurora's armv7 userland is correct",
+    "confidence": "confirmed 2026-08-10 by carving vendor_a out of the archived full-disk dump and reading ELF headers; zero device gestures",
+    "evidence": "mo's concern was that 'the new watches all have the 64bit vs 32bit userland mixup', which would make a 32-bit AsteroidOS unable to dlopen arm64-only A14 vendor blobs and would force an architecture decision (DEFAULTTUNE) before any further work. MEASURED, and it is the opposite: sol's vendor_a has 735 .so files in /lib and ZERO in /lib64, and the ELF headers confirm it rather than just the directory names -- libhardware.so and libui.so are both 'ELF 32-bit LSB shared object, ARM, EABI5 ... for Android 34'. So DEFAULTTUNE=armv7vehf-neon (inherited from aurora, same by design) is CORRECT for sol and libhybris can load these directly. No architecture change needed; aurora's path stays open.\n\nMETHOD (reusable, no gestures): super is at LBA 1937408 per the dump MANIFEST, vendor_a sits 3681320 sectors into super for 521392 sectors (harvest doc dm-linear extents), so absolute offset 2876788736 bytes. Stream it straight out of the archive:\n  7z e -so original-sol.7z | dd bs=1M iflag=skip_bytes,count_bytes,fullblock skip=2876788736 count=266952704 of=vendor_a.img\n  (fullblock is REQUIRED -- without it dd accepts short reads from the pipe and silently truncates; the first attempt produced 16 MB instead of 255 MB.)\nThen inspect with debugfs; no mount, no root, no device.\n\nCAVEAT for the launcher work: /lib/hw contains only gralloc.default.so -- there is no hwcomposer.*.so, because on A14 the composer is an AIDL service binary (graphics.composer3 AIDL v2 per the harvest doc) rather than a HAL .so. That is a real A13->A14 difference from aurora and is what sol-libui-compat-layer has to bridge. A porting problem, not an architecture wall."
+   }
+  ],
+  "inferred": [
+   {
+    "topic": "a14_gki_source_vs_factory",
+    "confidence": "inferred",
+    "evidence": "Open: can sol A14 GKI be used from factory boot.img directly (stock GKI + matched vendor modules) or must it be rebuilt from android14-5.15 source to carry aurora-style halium patches? UBPorts kernel-for-google-eos is halium-13.0 (android13/5.15.144) — no published halium-14 branch found yet. Deferred to build phase; not blocking pre-flight."
+   }
+  ],
+  "resolved_preflight": [
+   {
+    "topic": "vendor_mount_delta_low_risk",
+    "confidence": "confirmed",
+    "evidence": "sol A14 vendor.img (ext4) /etc/fstab.swp5100 read via debugfs. Logical super partitions identical to aurora set: system/system_ext/vendor/product/odm/vendor_dlkm/system_dlkm. firmware_mnt PRESENT + identical: by-name/modem->/vendor/firmware_mnt vfat slotselect (aurora's load-bearing WLAN+BT modem VFAT). persist by-name/persist->/mnt/vendor/persist ext4. Storage eMMC 4744000.sdhci (same family as aurora mmcblk0p*). Only sol-specific unknowns = numeric mmcblk0pXX nodes + dm-linear super extent offsets = DEVICE-READ at build (ls -l /dev/block/by-name + lpdump), NOT offline/blocking. Vendor-mount = mechanical adaptation, not redesign."
+   },
+   {
+    "topic": "hal_abi_hidl_to_aidl_is_the_real_risk",
+    "confidence": "confirmed",
+    "evidence": "VINTF manifest diff aurora A13 vs sol A14 vendor.img (debugfs /etc/vintf/manifest*). gralloc mapper: passthrough IMapper 4.0 BOTH -> compatible (libui-compat-layer ports clean). BUT composer: aurora HIDL graphics.composer@2.4 -> sol A14 AIDL graphics.composer3 v2. sensors: aurora HIDL sensors@2.1-multihal -> sol A14 sensors v2. bluetooth: aurora HIDL IBluetoothHci@1.0 -> sol A14 AIDL IBluetoothHci. => 3 subsystems AsteroidOS binds migrated HIDL->AIDL across A13->A14. Neither vendor ships in-process hwcomposer.*.so (only gralloc.default.so in /lib/hw) => display via composer SERVICE, not version-tolerant .so. aurora graphics path CONFIRMED = libhybris hwcomposer EGL platform (egl/platforms/hwcomposer/hwcomposer_window.cpp, meta-aurora UBWC-strip patch) + baked A13 lib search path + libhybris-a13-hooks.patch + A13 libui_compat_layer.so — all A13-userspace-pinned."
+   },
+   {
+    "topic": "frankenport_verdict_run_expect_display_break",
+    "confidence": "confirmed",
+    "evidence": "VERDICT: frankenport true nature = aurora A13-pinned libhybris glue vs sol A14 vendor+system ABI (NOT just kernel+vendor; board layer is mechanical). dodo same-SoC bet holds for board layer (kernel/vendor-mount/gralloc) but NOT binder-service layer (composer/sensors/BT went HIDL->AIDL). Predicted failure point = DISPLAY (composer). RECOMMENDATION: run timeboxed A14-rung probe anyway (cheap, board layer sound, composer-death = concrete signature scoping the first climb). Pre-stage first mandatory climb = port libhybris a13-hooks + lib search path + composer/hwcomposer client to A14. Probe recipe: sol A14 kernel + matched A14 vendor_dlkm/vkb + sol A14 /vendor(+/system) via aurora-vendor-mount clone w/ sol device-read nodes/offsets + sol DTB/mkbootimg offsets + aurora LXC container/libhybris/libui-compat. fastboot boot (non-flashing) first. NO device writes until mo reviews pre-flight."
+   }
+  ],
+  "device_reads_2026_07_12": [
+   {
+    "topic": "partition_map_slot_a",
+    "confidence": "confirmed",
+    "evidence": "Non-root adb harvest pre-wipe (ls -l /dev/block/by-name readable to shell user; /proc/cmdline + /proc/partitions SELinux-denied). ACTIVE SLOT=_a (aurora targets B!). super=mmcblk0p80 (same as aurora), userdata=p81 (aurora p82), modem_a=p43 (firmware_mnt source slot A; aurora used p44=modem_b), metadata=p54, misc=p55, persist=p16, sensorstore=p71. Boot chain A: boot p27, init_boot p29, vendor_boot p31, vendor_kernel_boot p33, dtbo p48, vbmeta p35, vbmeta_system p37, vbmeta_vendor p39."
+   },
+   {
+    "topic": "boot_env_props",
+    "confidence": "confirmed",
+    "evidence": "ro.boot.*: bootdevice=soc/4744000.sdhci (eMMC), fstab_suffix=emmc, dynamic_partitions=true, avb 1.3/vbmeta 1.2, veritymode=enforcing, ddr_size=2GB, force_normal_boot=1, hardware=sol, hardware.platform=swp5100, product.vendor.sku=monaco, bootloader=seluna-0.5-12260725. Running vendor fingerprint google/solios/solios:14/AW2A.241105.012 = NEWER A14 minor than pre-flight image AW2A.240903 (same A14/sdk34/5.15) -> standardize build on AW2A.241105.012, pull that factory image."
+   },
+   {
+    "topic": "unlock_done_mcu_baseline_ok",
+    "confidence": "confirmed",
+    "evidence": "2026-07-12: fastboot flashing unlock initially REFUSED (OEM-unlocking toggle off; must enable in Wear OS dev options first). After toggle: unlock+wipe+re-pair OK (bootreason=reboot,factory_reset, verifiedbootstate=orange). mo recorded steps on stock post-unlock -> proprietary sensor MCU survives unlock boundary; NOT beluga's failure mode (beluga: MCU needs one Wear OS runtime bring-up, persists reboots but not unlocks/factory resets). GUARDRAIL: never flash/wipe sensorstore(p71)/persist(p16); re-verify step counting on stock before first AsteroidOS flash. Watch adb auth drops on cradle disconnect, needs on-watch re-auth."
+   }
+  ],
+  "open_questions": [
+   "ROOT-ONLY remainder: dm-linear extent offsets inside super (lpdump). Options: (a) one rooted fastboot-boot probe runs lpdump, or (b) build own super via lpmake (offsets known by construction). Decide at build phase. (Node map itself harvested 2026-07-12, see device_reads.)",
+   "board-id/msm-id in sol vendor_kernel_boot DTB (offline-extractable from factory image, needed for boot-image assembly)",
+   "BUILD-PHASE: can sol A14 GKI be reused from factory boot.img directly, or must it rebuild from android14-5.15 source for halium patches? (no published halium-14 kernel-for-google-eos branch found)",
+   "FIRST-CLIMB (if probe dies at composer as predicted): port libhybris a13-hooks + baked lib search path + composer/hwcomposer client A13->A14 (HIDL composer@2.4 -> AIDL composer3)",
+   "Does the own-kernel image (CONFIG_DEVTMPFS=y) actually populate /dev, enumerate mmcblk and yield a dwc3 UDC? Readout pending from the misc sink (dd if=/dev/block/by-name/misc bs=512 skip=32 count=800 | strings).",
+   "Restore the deferred module dirs: securemsm (needs -DSMCINVOKE_TRACE_INCLUDE_PATH + matching -I), display (msm_drm/mcu_display), then audio/bt/wlan+qcacld for real functionality.",
+   "Whether to apply the 2-line client-side icecream patch on the build host so the kernel and qcacld distribute (maintenance decision: re-apply on every icecream upgrade).",
+   "Why is no pm5100 SPMI child device created on our boots (0 vs stock's 52), when the spmi arbiter probes, the pm5100 compatible matches, qcom-spmi-pmic.ko loads cleanly and pm5100@0 has no phandle suppliers? Next: /sys/kernel/debug/devices_deferred reason string for 0-00.",
+   "Port meta-aurora's usb-moded stack (9 files + android-tools drop-in) to meta-sol -- it already solves sol's `adb offline` race; see the confirmed entry on USERLAND USB.",
+   "Should sol be flashed to slot A (the slot WearOS booted successfully from) rather than B? Would stop the retry-count exhaustion, but costs the stock-WearOS fallback on A.",
+   "Why does sol reset at ~157s uptime? NOT explained. Not the QCOM watchdog (modules absent from the rootfs, no 'Apps Watchdog Initialized', DSME reports 'WD kicking disabled'), not v4l_id (fixed), not DSME shutdown (no such entry). Candidate: the never-suspending, max-clock CPU.",
+   "USB GADGET IGNORES VBUS (observed 2026-08-16, build host rig): with its A16 port's physical button OFF (LED dark), sol stayed enumerated as 18d1:d002 and fully adb-reachable while reporting /sys/class/power_supply/*/online = 0 on every supply. It survived unplug/replug into that dead port. No other watch on this 20+ unit fleet has done this in two months of shelving - a finished gadget follows VBUS, drops its pull-up and disappears. HYPOTHESIS (strong, unconfirmed): a sol porting artifact, usb-moded/gadget not following VBUS, NOT a property of the hub. CONTROL TEST NOT RUN: switch another watch's physical port button off and see whether it vanishes from `adb devices`. SIDE EFFECT: such a watch is awake and draining on a port the operator believes is off. Host-side context in platform_and_build.usb_host_side."
+  ]
+ }
+}

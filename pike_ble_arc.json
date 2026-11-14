@@ -1,0 +1,20 @@
+{
+  "OWNERSHIP": "MILESTONE STUB. A fuller write-up of this arc exists and is not published; treat this file as the summary it is, and the label below as binding.",
+  "arc": "pike (Sony Smartwatch 3 / MT6630) BLE bring-up",
+  "captured": "2026-07-06",
+  "label": "from-chat / unverified-here -- all facts below are from maintainer chat and a second investigation, none of them verified here",
+  "backports_framework_shape": {
+    "summary": "pike backports Bluetooth via the Linux Backports framework (mooneye patch backports). ~4139 files, nearly all a self-contained backports/ tree; only the root Kconfig/Makefile hunks touch the device kernel tree. This isolation is why ~20 watches in the fleet use the backports approach -- the vendor tree stays almost untouched.",
+    "config_collapse": "BACKPORT_BT collapses to a single option in practice: CONFIG_CRYPTO_CMAC (the one option that gates the BT backport build)."
+  },
+  "current_blocker": {
+    "symptom": "BLE connects then dies from a supervision timeout during the FIRST GATT exchange, pre-bonding. Instant connect-then-disconnect now LOOPS (progress from a single drop). The MT6630 LE controller is not maintaining the low-level connection through hci_stp.",
+    "uncharted": "pike may be the first MT6630 AsteroidOS device attempting real BLE -- mooneye is the same chip but never had the 4.1 backport.",
+    "open_hypotheses": [
+      "Suppress the watch's early L2CAP connection-parameter-update request (can destabilise some links).",
+      "Verify the LE ACL data path through hci_stp actually flows BOTH ways (needs a clean HCI trace; btmon has been flaky).",
+      "Missing MT6630 LE firmware/NVRAM config: BT_Addr/nvram was absent and defaults were generated."
+    ],
+    "note": "Each hypothesis needs build/flash iterations at the controller level; the full state of that work is held in the unpublished write-up."
+  }
+}

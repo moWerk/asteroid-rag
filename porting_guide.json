@@ -1,0 +1,911 @@
+{
+  "porting_guide": {
+    "meta": {
+      "purpose": "Hardware-specific porting knowledge not covered in the wiki. Device quirks, BSP decisions, confirmed workarounds. Populated from real porting and debugging sessions.",
+      "schema_note": "Each device entry uses the AsteroidOS codename. Confirmed = reproduced by contributor. Inferred = observed once, not systematically verified. 'entries' is a flat array of topic-keyed knowledge items; 'confirmed_devices' is a per-codename structured dict for stable hardware facts. A 'supersedes' field on an entry names the topic it replaces — when present, do not trust the superseded topic even if it still appears elsewhere.",
+      "structural_note_2026_06_27": "This file was restructured on 2026-06-27 to fix invalid JSON (missing comma, illegally-nested bare objects, two disconnected top-level fragments) and to correct two entries that had been proven wrong on hardware (nemo_bt_silence_diagnostic_evidence_2026_06_19, nemo_ro_product_board_no_op_sed_confirmed) after they caused an AI coding assistant to re-diagnose an already-solved bug and propose a fix that broke the launcher. Lesson: when a stale entry conflicts with a newer one, the newer one wins — but the real fix is updating this file promptly, not relying on recency-sorting at read time."
+    },
+    "confirmed_devices": {
+      "nemo": {
+        "underclock_perf_regression_2026_07_05": "The meta-nemo underclock systemd service (runs once at boot) disables 3 of 4 CPU cores (echo 0 to cpu1/2/3 online) and clamps the GPU to 200MHz (devfreq min=max=200, governor=performance). Confirmed on device (nproc=1, cpus_offlined mask=0 so NOT thermal) as the cause of nemo Nougat/Qt6 UI sluggishness vs the old Marshmallow/Qt5 base; the graphics stack itself is healthy (hardware Adreno 305, threaded render loop, vsync). Values are an unverified carryover from meta-bass (the script comment says so). Live A/B: onlining all 4 cores + msm-adreno-tz GPU governor gave a day/night fluidity gain; the UI is CPU-bound (GPU boosted above 200MHz only ~12% of samples) so the disabled cores, not the GPU clamp, were the dominant factor. Power cost ~2x current during active use only; idle returns near baseline.",
+        "full_name": "LG Watch Urbane 2nd Edition (LTE), model W200",
+        "soc": "Qualcomm MSM8226/MSM8926 (Snapdragon 400 family, ARMv7 Cortex-A7)",
+        "kernel": "3.10.40, fetched live from android-msm-nemo-3.10-marshmallow-mr1-wear-release (genuinely nemo's own kernel source/DTS, NOT cloned from bass)",
+        "screen": "round, 480x480px",
+        "original_porter": "moWerk (Timo Könnecke)",
+        "status_2026_06_27": "Active rewrite on branch nemo-port-clean (built fresh from upstream master, superseding the earlier nemo-port-polish and nemo-nougat-base branches/PRs). See nemo_current_hardware_status_2026_06_27 entry below for the live status table. Do not trust any earlier per-subsystem status field as current — see nemo_android_base_generation_mismatch for why the whole effort was restarted.",
+        "reference_port_caveat": "bass (LG Watch Urbane 1st Edition) shares the SoC family and was the historical clone source for nemo's Yocto recipe/userspace layer (see nemo_meta_layer_is_literal_bass_clone). Useful as a structural reference, but DO NOT assume bass's actual firmware, HAL binaries, or Android-version content are correct for nemo — multiple confirmed cases (BT, ADSP, sensors, WiFi, platform identity) turned out to be bass's real files, not generic/shared ones. Always verify against nemo's own WearOS factory dump before assuming bass parity is the fix."
+      },
+      "rover": {
+        "full_name": "TicWatch Pro 3 Ultra",
+        "soc": "Snapdragon Wear 4100 (msm8937)",
+        "screen": "round, 454×454px",
+        "original_porter": "argosphil (now absent from project)",
+        "current_maintainer": "MagneFire",
+        "asteroidos_rating": "marginally faster than catfish due to newer SoC"
+      },
+      "rubyfish_maintainer_note": {
+        "original_porter": "argosphil (now absent from project)",
+        "current_maintainer": "MagneFire"
+      },
+      "fresh": {
+        "full_name": "Samsung Galaxy Watch 4 / Galaxy Watch 4 Classic",
+        "other_codename": "wise",
+        "soc": "Samsung Exynos W920",
+        "screen": "round, 396×396px, Super AMOLED",
+        "status": "port in progress",
+        "notes": "All features currently bad. Galaxy Watch 4 Classic shares this codename as 'wise'."
+      },
+      "lucky7": {
+        "full_name": "Samsung Galaxy Watch FE",
+        "soc": "Samsung Exynos W920",
+        "screen": "round, 396×396px, Super AMOLED",
+        "status": "port in progress",
+        "notes": "All features currently bad. Same SoC platform as fresh."
+      },
+      "catfish": {
+        "full_name": "TicWatch Pro (first gen)",
+        "soc": "Snapdragon Wear 2100 (msm8909w)",
+        "asteroidos_rating": "9/10 performance — flagship reference device, NOT the slowest",
+        "screen": "round, primary design target",
+        "accelerometer": {
+          "axes_confirmed": "X positive = left edge dips (roll). Y positive = top edge dips (pitch, inverted in our convention: -Y). Z positive = face up flat.",
+          "horizon_formula": "atan2(smoothedX, smoothedY) — gimbal-safe, confirmed stable at all angles",
+          "notes": "Gimbal lock occurs at 80-90° pitch when Z is included in horizon formula. XY-only formula confirmed working."
+        },
+        "startup_floor": "~700ms irreducible — libGLES context creation in vendor driver (confirmed by kido profiling)",
+        "boot_id": "/proc/sys/kernel/random/boot_id confirmed working",
+        "mapplauncherd": "confirmed running at /run/user/1000/mapplauncherd/qt5"
+      },
+      "rubyfish": {
+        "full_name": "TicWatch Pro 3",
+        "soc": "Snapdragon Wear 4100 (msm8937)",
+        "asteroidos_rating": "marginally faster than catfish due to newer SoC",
+        "screen": "round",
+        "accelerometer": {
+          "axes_confirmed": "Same axis orientation as catfish — X/Y/Z signs identical. Confirmed via identical debug log behavior.",
+          "notes": "Tested secondary device for asteroid-horizon development."
+        }
+      },
+      "pike": {
+        "full_name": "Polar M600",
+        "soc_combo": "MediaTek MT2601 SoC + MT6630 combo (WiFi/BT/GPS/FM), libhybris watch, 32-bit armv7",
+        "original_porter": "moWerk (+ dodoradio historically)",
+        "bt_status_2026_07_12": "BLE stack BUILT and 95% working (real hci0, mainline-4.1 BlueZ backport + HCI_STP, LE, AsteroidOS sync GATT published, GB connections establish) — but LE-peripheral connections die at a 5.0s link-supervision timeout with ZERO data-channel RX. Root cause ISOLATED to the MT6630 chip (see mt6630_le_peripheral_broken entry): the chip's LE-slave data-channel path is broken/untested at firmware level; every host lever exhausted. See mt6630_combo_bt_bringup for the reusable stack recipe. WiFi (same chip) still TODO.",
+        "access_2026_07_12": "Reachable ONLY via `ssh -J mo@<build-host> root@192.168.2.15` (adb won't enumerate on the second laptop builder = USB/port issue). Currently fresh AsteroidOS in dual ControllerMode. BD addr default <vendor-default-bd-addr> unless the real NVRAM record is pushed to /data/BT_Addr + /nvram/APCFG/APRDEB/BT_Addr (real addr <bd-addr>, 36-byte btradio_conf_data extracted from dump nvram.img offset 0x20000).",
+        "lossless_record": "handover <meta-smartwatch-checkout>/meta-pike/BLUETOOTH-RE-HANDOVER.md (all ruled-out attempts, negative results are the deliverable) + memory pike-bluetooth-mt6630.md (in the asteroid-launcher session's project memory)."
+      },
+      "mooneye": {
+        "full_name": "Mobvoi TicWatch E / S",
+        "soc_combo": "MediaTek MT6630 combo — IDENTICAL connectivity chip to pike, so mooneye is a near-drop-in BT reference, not a distant cousin.",
+        "bt_status": "Stock Wear OS reference: its companion link runs over BR/EDR CLASSIC RFCOMM, never LE (proven by rooted-phone HCI snoop, incl. a fresh factory pairing). The MT6630's LE-peripheral is never exercised by stock — consistent with the chip-broken LE-slave finding.",
+        "fastboot_entry_combo": "Undocumented, mo found it: power fully off; hold power from cold; at the TicWatch logo a long vibration fires — DURING the vibration, place two fingers top-left + bottom-right of the screen AND release/re-press power AND waggle a finger, ~simultaneously.",
+        "access": "second laptop builder adb shell. A rooted-boot stock image exists (adb authorized via baked /adb_keys) but is SHELL-only (user-build adbd refuses root, SELinux enforcing) — Magisk needed for a full HCI snoop."
+      },
+      "sol": {
+        "full_name": "Google Pixel Watch 3",
+        "codename": "sol (fastboot product:sol) — confirmed from hardware 2026-07-12",
+        "serial": "<serial>",
+        "soc_platform": "Qualcomm SW5100-family (baseband g5100-00111-240926; bootloader seluna-0.5-12260725, UEFI kernel). INFERRED (not yet dump-confirmed): SAME SoC platform as aurora (Pixel Watch 2, Qualcomm SW5100) — if it holds, the meta-aurora libhybris/LXC-Android port is a close base needing small adaptations, which is the working hypothesis. VERIFY the exact Snapdragon W5 gen from the vendor dump before relying on it.",
+        "bring_up_base": "meta-smartwatch/meta-aurora (Pixel Watch 2) — libhybris / LXC-Android container port (Qualcomm, A13 vendor blobs in an Android container, bluebinder BT, binder HAL, qcom continuous-splash). sol port = meta-sol adapted from meta-aurora.",
+        "partition_layout_prelock": "Modern GKI Android, seamless A/B (slot-count 2, current a; has-slot boot/modem yes, system NO = system lives in the dynamic super partition ~6.9GiB). GKI ramdisk split: boot (64MiB, kernel), init_boot (8MiB, generic ramdisk), vendor_boot + vendor_kernel_boot (64MiB each, vendor ramdisk), dtbo (10MiB). userdata ~21.7GB. NOTE for the 'debug ramdisk' step: on GKI the bootable ramdisk is init_boot / a boot-debug.img, not a legacy boot ramdisk — `fastboot boot <img>` tests a kernel+ramdisk without flashing.",
+        "unlock_state": "unlocked:no, secure:yes — LOCKED. Unlock (fastboot flashing unlock) factory-wipes; moWerk RELEASED the wipe gate on his designated play watches 2026-07-12 (junk data) — no per-instance confirmation needed for unlock/wipe on sol. Watch is in fastboot.",
+        "status": "PRE-PORT investigation, 2026-07-12. Owning session: the repurposed pixel/sol porting session (was the pike BT session), which has already FULLY MAPPED the meta-aurora base and DEFERRED pulling a device dump for now — the sol firmware images are available for download, so it works from those. This entry is a pre-unlock stub; the owning session expands it."
+      }
+    },
+    "general_platform_quirks": {
+      "wayland_key_events": {
+        "summary": "Hardware button key events are consumed by the Lipstick compositor (asteroid-launcher) and never reach Wayland client apps. No workaround exists at app level. Requires asteroid-launcher modification to forward secondary button events.",
+        "status": "unresolved — future work",
+        "correct_fix_location": "asteroid-launcher key filter intercepting secondary button evdev code and forwarding as Qt::Key_Context1 to active surface"
+      },
+      "emmc_degradation": {
+        "summary": "No confirmed data yet. eMMC degradation on aging watches is suspected but not systematically documented.",
+        "status": "unconfirmed"
+      },
+      "display_blanking": {
+        "summary": "DisplayBlanking.preventBlanking must be set imperatively (not as declarative Binding). Confirmed on catfish and rubyfish.",
+        "status": "confirmed"
+      },
+      "shared_system_images": {
+        "summary": "The AsteroidOS porting process is inconsistent about system images per hardware variant. Some variants ship their OWN image + machine.conf MACHINE= name (sparrow, wren). Others were folded onto a sibling's image to save disk/space, so machine.conf MACHINE= reports a DIFFERENT watch's codename and no dedicated image exists to flash for the folded-in variant. Known shared-image families (MACHINE image -> variants): skipjack -> {skipjack 360x360 (TicWatch C2), tunny 400x400 (TicWatch E2/S2)}; beluga -> {beluga 320x360 (OPPO 41mm), belugaxl 402x476 (OPPO 46mm), orca (belugaxl + LTE, same panel)}; catfish -> {catfish (no GPS/LTE, 512MB), catshark (GPS+LTE), catfish_ext (catfish + 1024MB)}; smelt -> {smelt (46mm case), carp (42mm case)}; sawfish -> {sawfish (no LTE), sawshark (LTE)}; rubyfish -> {rubyfish (GPS only), rover (GPS+LTE)}.",
+        "consequence": "MACHINE= is ambiguous for these families — two physically different watches report the same codename. The exact hardware codename (what asteroidos.org lists) must be resolved from a measurable attribute. Screen resolution disambiguates WITHIN a family (skipjack 360 vs tunny 400; beluga 320x360 vs belugaxl 402x476) though it is NOT globally unique. LTE/GPS/RAM/case-size differences are NOT detectable yet (LTE unsupported by AsteroidOS entirely).",
+        "adb_handling": "asteroid-docking-bay 0.7 fixes this on the USB-host side: it shows the exact codename in the UI (resolved from fb0/modes resolution vs machine.conf MACHINE=), keeps MACHINE= authoritative for flashing/ops (cosmetic override only), and holds the full fleet ground truth in asteroid_docking_bay/watch_variants.json (every variant's resolution/gps/lte/ram/case, detectable or not). See a-d-b docs/ADDING-A-WATCH.md.",
+        "status": "confirmed (mo fleet survey 2026-07-17; UX-maintainer decision that user-facing codenames must be exact regardless of the shared-image maintenance shortcut)"
+      },
+      "low_battery_bootloop_shutdown": {
+        "summary": "The infamous low-battery bootloop (watch shuts down right after the launcher starts, sometimes earlier) is owned by DSME's batterytracker plugin (/usr/lib/dsme/batterytracker.so), NOT a fixed % threshold. Live-investigated on a healthy msm/QCOM watch (sawfish) 2026-07-18.",
+        "mechanism": "batterytracker queries battery_level, battery_status, charger_state, cable_state from mce over D-Bus. Decision strings (from the .so): 'Charging - do not shutdown', 'Active alarm - do not shutdown', 'Mid boot up - must not shutdown', 'Battery level keeps dropping - must shutdown'. So the trigger is a DOWNWARD TREND while not charging + past the boot grace — which is why it fires EARLIER under load: the all-cores boot/launcher power spike sags pack voltage, the reported level drops, and 'keeps dropping' shuts it down.",
+        "boot_grace": "The 'Mid boot up' grace lasts until /run/systemd/boot-status/init-done exists (systemd boot complete). After init-done the launcher starts (all cores) -> level drops -> shutdown. So a low watch survives the grace but dies to the launcher's post-init-done spike.",
+        "levers_for_a_real_fix": "(a) extend/redefine the boot grace beyond init-done; (b) reduce the boot spike — /usr/bin/underclock (a shell script!) already pins CPU 787MHz, disables cores 1-3, GPU 200MHz, but runs at basic.target AFTER the all-cores kernel/early-userspace phase, so run it earlier or boot with kernel maxcpus=1/nr_cpus=1; (c) relax batterytracker's 'keeps dropping' sensitivity to ignore the transient boot spike. All are dsme/systemd/kernel/device changes (shared/upstream) — needs maintainer review, not a per-device patch.",
+        "battery_source": "battery %/level is the kernel power_supply capacity, surfaced by mce (Percentage/ChargePercentage) to batterytracker. On QCOM watches the nodes are battery + bms (bms exposes voltage_min_design, e.g. sawfish 3.2V) + usb; no capacity_level/capacity_alert nodes.",
+        "adb_host_workaround": "Since fastboot draws far less and runs no launcher, catching the bootlooping watch during the early window where adb has enumerated but the launcher/init-done hasn't, and firing `adb reboot bootloader`, parks it in fastboot to charge past the threshold. Proven manually on the rig; being automated in asteroid-docking-bay (armable catch-to-fastboot). Battery is NOT readable in fastboot (getvar is partitions only), so park for a fixed time then re-attempt boot.",
+        "status": "confirmed live 2026-07-18 (a-d-b investigation); the exact 'keeps dropping' count + grace semantics are in nemomobile dsme batterytracker.c source"
+      }
+    },
+    "bootloader_behavior": {
+      "recovery_fallback_mechanism": {
+        "observation": "Some WearOS bootloaders fall back to booting from recovery partition when boot partition image fails verification or appears corrupted",
+        "affected_devices": "Pre-2020 WearOS watches, observed on Huawei Watch (sturgeon) and other msm8226/msm8909w devices",
+        "symptoms": [
+          "Fresh install from WearOS fails to boot from boot partition alone",
+          "Reflashing newer AsteroidOS versions on already-running watches sometimes requires recovery flash",
+          "Flashing to both boot AND recovery partitions resolves the issue"
+        ],
+        "probable_causes": [
+          "Verified boot rejection of unsigned/differently-signed boot images triggers recovery fallback",
+          "Boot image header version mismatch causes bootloader to ignore boot partition",
+          "Vendor-specific bootloader quirks in older Qualcomm Wear chipsets",
+          "Sticky bootloader flags from previous WearOS factory resets forcing recovery-mode boot",
+          "Boot partition verification state changes not persisting correctly"
+        ],
+        "recommended_installation_practice": "Always flash boot image to BOTH boot and recovery partitions to ensure reliable boot across all device states",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      "boot_partition_selection": {
+        "standard_expectation": "Bootloader should boot from boot partition by default, recovery only when explicitly requested",
+        "observed_behavior": "Some WearOS bootloaders silently fall back to recovery partition without clear indication",
+        "slot_systems": "Pre-2020 WearOS watches do not use A/B slot systems - single boot/recovery partition layout",
+        "debugging_commands": [
+          "fastboot getvar all - check boot state variables",
+          "fastboot boot <image> - test boot without flashing",
+          "Check /proc/cmdline after successful boot to detect if recovery mode parameters were passed"
+        ],
+        "domain": "porting",
+        "confidence": "confirmed"
+      },
+      "boot_image_compatibility": {
+        "header_version_importance": "Bootloader may reject boot images with newer/different header versions than originally shipped with device",
+        "analysis_tools": "abootimg, mkbootimg --print, unmkbootimg - use to compare header fields between stock and AsteroidOS boot images",
+        "potential_mismatch_fields": [
+          "Boot image header version",
+          "Signature/verification fields",
+          "Device-specific vendor extensions"
+        ],
+        "domain": "porting",
+        "confidence": "inferred"
+      },
+      "wearos_device_specifics": {
+        "huawei_watch_sturgeon_reflash_behavior": {
+          "observation": "Huawei Watch (sturgeon) running AsteroidOS sometimes requires recovery partition flash when upgrading to newer AsteroidOS versions, even though initial install worked from boot partition alone",
+          "implication": "Bootloader verification state may change over device lifetime or across AsteroidOS versions",
+          "device": "sturgeon (Huawei Watch)",
+          "domain": "porting",
+          "confidence": "confirmed-on-device"
+        },
+        "first_time_wearos_flash_pattern": {
+          "observation": "Devices coming directly from WearOS often fail to boot from boot partition alone on first AsteroidOS flash",
+          "working_solution": "Flash boot image to both boot AND recovery partitions during initial installation",
+          "theory": "WearOS verified boot state or persistent bootloader flags affect partition selection priority",
+          "affected_generation": "Pre-2020 WearOS devices (no A/B slot system)",
+          "domain": "porting",
+          "confidence": "confirmed-on-device"
+        }
+      },
+      "fastboot_charging_and_battery_readout": {
+        "question_answered": "Does a watch parked in fastboot actually charge, and can fastboot report battery state usefully?",
+        "verdict_charging": "YES - fastboot dwell charges the battery to full given enough time. STRONGEST evidence (mo, 2026-07-18): sturgeon sat in fastboot for a day and booted showing 100%. This is the citation to trust; it supersedes the short-window gauge readings below. Confirms the project's long-standing advice to park a deep-discharged watch in the bootloader until it is bootable.",
+        "verdict_readout": "fastboot getvar battery-voltage is NOT a live sensor read. It is a SNAPSHOT taken when the bootloader is entered, and never refreshes for the lifetime of that fastboot session.",
+        "refresh_mechanism": "Re-entering the bootloader forces a fresh snapshot: `fastboot reboot bootloader` (or `adb reboot bootloader` from the OS). Cheap and safe - it never starts the OS, so it burns no charge and cannot retrigger a low-battery bootloop.",
+        "evidence": {
+          "stale_snapshot": "Repeated getvar over ~40 minutes in one session returned 3668 mV unchanged (+/-1 mV ADC jitter) while the cell demonstrably gained ~6 percentage points of charge.",
+          "refresh_proven": "After re-entering the bootloader the value moved to 3616 mV.",
+          "rising_trend_across_reentries": "3620 -> 3625 -> 3626 mV over ~8 minutes of fastboot dwell, sampling via reboot-bootloader between reads (~0.75 mV/min at 0.1-0.2 A).",
+          "cross_boot_confound": "Voltage compared ACROSS an OS boot is confounded - booting consumes charge and sags the cell (sturgeon fell 10% -> 9% during one boot), so a fuller battery can read a LOWER voltage. Only compare voltages sampled fastboot-to-fastboot."
+        },
+        "design_implication": "A low-battery rescue must NOT gate on polling battery-voltage within a single fastboot session (it is frozen), and should NOT boot-the-OS-to-measure (that spends the charge it is trying to accumulate, on a watch that has none to spare). Correct pattern: catch to fastboot -> park -> re-enter bootloader every N minutes to resample -> attempt a full OS boot only once the fastboot-to-fastboot trend clears a threshold. Rescue timescale is hours, consistent with 'park it overnight'.",
+        "device": "sturgeon (Huawei Watch, msm8226); mechanism expected general to WearOS-era Qualcomm bootloaders but only measured on sturgeon",
+        "domain": "porting",
+        "confidence": "confirmed-on-device (day-long dwell); short-window measurements explicitly unreliable",
+        "verified_date": "2026-07-18",
+        "corrects": "An earlier same-session lean that fastboot does NOT charge, which was drawn from the frozen voltage snapshot alone without cross-checking against capacity after boot or against mo's multimeter measurement.",
+        "short_window_measurements_are_unreliable": "Do NOT try to confirm or refute fastboot charging over minutes-to-hours on a worn or deep-discharged cell. Two such attempts on sturgeon produced opposite WRONG answers the same day: 4%->10% (post-deep-discharge gauge, uncalibrated) suggested fast charging; 10%->6% over 90 min suggested net drain. The second was read at uptime 20 s, i.e. peak boot load, where V_terminal = Voc - I*ESR and wear raises ESR, so the gauge collapses transiently - it recovered to exactly 10% within 25 min of OS charging. Use long windows and terminal states instead.",
+        "retracted_power_budget_claim": "A claim that 'at 20 mA input, fastboot cannot break even on any watch' was made from ENTIRELY ESTIMATED figures (display draw, SoC draw, screen-stays-lit assumption, assumption LK never configures the PMIC charger) and presented as arithmetic. It is RETRACTED - disproven by the day-long 100% result. Likely errors: the display probably does not stay lit for a whole dwell, and LK on these SoCs likely does bring up the charger path. mo's 0.02 A inline measurement is consistent as TAPER current on a nearly-full cell, not the steady-state charge rate.",
+        "open_question": "Whether the fastboot screen stays lit across a long dwell - decides whether OLED burn-in is a real cost of parking a watch there, or a non-issue. Not yet observed."
+      },
+      "off_mode_charge_setting_is_inert": {
+        "finding": "The off-mode-charge setting is NOT respected on the AsteroidOS watch fleet. mo tested in depth (2026-07-18): enabled it on all watches, none changed behaviour. Critically, watches that DO off-mode charge inherently (beluga suspected) also did not change behaviour when the setting was turned OFF - so the setting is inert in both directions, not merely ineffective at enabling.",
+        "interpretation": "Whether a given watch charges while powered off appears to be a FIXED per-device property of the firmware, not something the bootloader variable controls. mo's hypothesis: manufacturer-crippled firmware. The same settings do work on most phones he has tried; phones also have a dedicated off-mode-charge SCREEN, which these watches may lack entirely - if the feature was never wired up, the variable has nothing to gate.",
+        "commands_exist_anyway": "`oem off-mode-charge`, `oem enable-charger-screen` and `oem disable-charger-screen` are present in the bootloader command table (extracted from rover's aboot partition, 2026-07-18), so their EXISTENCE must not be taken as evidence they function.",
+        "consequences": [
+          "Do not design a rescue or charging strategy that depends on enabling off-mode charge - it cannot be enabled where it is absent.",
+          "`disable-charger-screen` is likely inert for the same reason (no charger screen to suppress), so it cannot be relied on to keep a panel dark while charging.",
+          "Fastboot dwell therefore remains the practical way to charge a non-bootable watch, with OLED burn-in as an accepted cost (assume the display stays lit - only one fleet watch was ever seen blanking it, model unrecorded).",
+          "Because watches cannot be made to charge while off, unattended storage is where deep discharge happens (this is how sturgeon reached 0%). `oem enter-ship-mode` exists in the same command table and is the candidate mitigation for STORAGE, not charging - untested, and hard to reverse."
+        ],
+        "domain": "porting",
+        "confidence": "confirmed-on-device (mo, in-depth, whole fleet)",
+        "verified_date": "2026-07-18"
+      },
+      "fastboot_does_not_power_off_on_usb_loss": {
+        "finding": "Cutting VBUS on a watch sitting in fastboot does NOT power it off. It keeps running in the bootloader on battery, invisible to the host, until the cell is flat.",
+        "experiment": "sturgeon (2026-07-18): booted to bootloader, VBUS cut for 60 s, VBUS restored. It reappeared in fastboot at t+4 s. A cold boot into fastboot on the same watch takes ~20 s, so 4 s is USB re-enumeration only - it never stopped running. mo's independent prior: he has often seen watches lie in fastboot for hours and then die of low charge.",
+        "string_evidence_misread": "rover's aboot contains 'Shutting down because USB is not present' and 'Shutting down because battery is not charging'. These belong to the OFF-MODE CHARGING path, not the fastboot menu. Inferring from them that LK powers off when USB is removed was WRONG and was disproven by the experiment above. Do not reason about which code path owns a string without testing it.",
+        "why_it_matters": "This is the fleet's deep-discharge mechanism. A watch left in the bootloader without VBUS drains to 0% with no host-visible trace - the most likely history behind sturgeon reaching 0% and needing a manual bootloader-catch recovery.",
+        "no_wire_reachable_poweroff": "The on-screen fastboot menu DOES offer 'Power off' (confirmed in aboot strings alongside START / Restart / Restart bootloader / Recovery mode) and mo has used it on every watch, but it is invoked by a physical key press calling LK's shutdown directly. It is not reachable over the wire: rover and rubyfish have no 'oem poweroff' in their command tables. LK also refuses to stay down while USB is attached, which is why mo could only ever power off after unplugging.",
+        "tooling_consequence": "asteroid-docking-bay must NOT cut VBUS after a failed fastboot shutdown - that strands the watch running on battery. The only programmatic power-off path from fastboot is: `fastboot continue` -> wait for adb -> `adb shell poweroff` -> cut VBUS. It requires the watch to be able to boot, so it does not help a watch parked in fastboot precisely because it cannot.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "verified_date": "2026-07-18",
+        "OPEN_INVESTIGATION_wire_reachable_poweroff": {
+          "status": "OPEN - not concluded. Treat 'no wire-reachable poweroff exists' as the current best evidence, NOT as settled.",
+          "what_was_checked": "rover and rubyfish aboot oem command tables (extracted via strings on /dev/block/platform/*/by-name/aboot): no poweroff/shutdown command. `fastboot oem help` returns 'unknown command'. Cutting VBUS in fastboot does not stop the watch. Extraction returned nothing on sturgeon and lenok (2014-2015 devices), so their tables are UNKNOWN, not empty.",
+          "why_it_should_exist": "Every watch's on-screen fastboot menu offers 'Power off' and mo has used it on all of them, so the capability is present in LK on every device - only the wire path is missing.",
+          "mo_hypothesis": "An undocumented command or sequence may exist. mo's experience is that community experts routinely find features manufacturers forgot to disable or did not know were there, and that vendor implementations are frequently worse than assumed. He intends to ask phone-guru contacts.",
+          "next_avenues": [
+            "Extract the FULL command dispatch table (not just 'oem ' prefixed strings) from aboot - the menu handler symbol may reveal a reachable name.",
+            "Try candidate names directly; unsupported ones fail harmlessly with 'unknown command' and have no side effect.",
+            "Find the aboot path/format for the older 2014-2015 devices where the strings extraction came back empty.",
+            "chickendrop89/fastboot-oem-extractor is purpose-built for pulling hidden oem commands out of firmware blobs."
+          ],
+          "ui_state_meanwhile": "asteroid-docking-bay shows the fastboot Power off item DISABLED with a tooltip pointing at the on-screen menu - deliberately visible so nobody concludes the watch cannot be powered off."
+        }
+      }
+    },
+    "display_brightness": {
+      "mce_als_defaults": {
+        "config_file": "/etc/mce/20als-defaults.ini",
+        "description": "MCE automatic display brightness control via Ambient Light Sensor. Profiles 0-20 map user brightness setting (e.g. 40% = Profile 8). LevelsProfile0-4 arrays determine brightness percentages at the 5 user brightness steps. Generic file installed by the mce recipe — never tuned per-device during porting and therefore may be wrong for newer panels.",
+        "domain": "porting",
+        "confidence": "confirmed"
+      },
+      "rubyfish_black_screen_at_minimum": {
+        "observation": "On rubyfish/rover (msm8937), mcetool -b 1 or the UI lowest brightness step produces a completely black screen. 1% PWM generates zero visible light on this panel. The UI applies a 10% floor workaround but the underlying ALS config still maps the lowest user step to 1%.",
+        "fix": "Raise the first values of LevelsProfile0-4 in 20als-defaults.ini to 5-8%. Conservative floor for rubyfish: LevelsProfile0-3 first value 6, LevelsProfile4 first value 7.",
+        "bbappend_location": "meta-smartwatch/meta-rubyfish — use mce_%.bbappend with FILESEXTRAPATHS:prepend and SRC_URI:append:rubyfish = 'file://20als-defaults-rubyfish-minbrightness.patch'. Pattern is easily copied to other machines (beluga, hoki etc.)",
+        "testing": "systemctl restart user@1000 (reliable) or systemctl restart mce (flaky). Force sync: mcetool -b 100 then test mcetool -b 1 through mcetool -b 10 in a dark room.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      }
+    },
+    "storage_degradation": {
+      "emmc_write_failure_on_aging_devices": {
+        "observation": "On 2014-era WearOS watches (confirmed: sprat/Samsung Gear Live), fastboot flash userdata can fail with 'flash write failure' after successfully sending the full image. The device boots fine from existing OS — reads work but writes fail. Pattern: flashing runs for ~25 seconds, fails near completion.",
+        "cause": "eMMC storage degrades on 10+ year-old devices from repeated flashing cycles. The block-level write failure is hardware, not a fastboot or AsteroidOS issue.",
+        "diagnosis": "If the watch boots AsteroidOS cleanly but refuses a fresh flash, suspect eMMC degradation before investigating fastboot commands or image format.",
+        "note": "fastboot has no flag to ignore write errors or bad blocks — it fails safely to avoid further corruption.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      }
+    },
+    "vendor_kernel_patch_patterns": {
+      "meta": {
+        "purpose": "Recurring shapes in how the fleet's experienced porters (Florent Revest/kido, MagneFire, MagneFire, casept) make a vendor Android kernel work under AsteroidOS. Written to replace exclusion-by-brute-force: when a driver refuses to probe or a subsystem misbehaves, match the symptom against a class here before starting a hypothesis run.",
+        "derived_from": "Mechanical survey of every .patch file in meta-smartwatch. Recounted 2026-11-14 at c8c2f839: 350 patch files, author split MagneFire 96, FlorentRevest 73, casept 25; the remainder (Layton, Ts'o, Russell King, Dirk Mueller, Bergmann, Torvalds and others) are upstream authors whose patches are backport payload, not porter technique. The first survey (2026-08-16, 336 files) reported 57 patches under one of his names and 32 under another, as two porters. They are one: he authors under 'MagneFire' and under his own name, from two addresses, and one of the three spellings is RFC 2047 encoded in the From: line, so a count keyed on the raw string splits him three ways. Merge by address before counting anyone in this fleet.",
+        "confidence": "confirmed for the individual patches (they exist and say this); inferred for the generalisation into classes"
+      },
+      "how_to_use": [
+        "1. Before debugging anything on a new port, apply the fleet baseline (see fleet_baseline_patch_ledger) matched to the kernel era. These are not discoveries, they are known tax.",
+        "2. grep the fleet for the driver/SoC name before forming a theory: grep -rn '<driver>' <meta-smartwatch-checkout>/meta-*/  -- roughly half the fleet's patches already exist under another codename.",
+        "3. If a working reference watch exists, diff it before reading source (see method_rules.diff_ladder).",
+        "4. Only then reach for failure_mechanism_classes to shape the fix."
+      ],
+      "failure_mechanism_classes": {
+        "note": "Vendor drivers work in the vendor's Android userspace. Under AsteroidOS the userspace differs (systemd instead of init.rc, different probe order, retries, no HAL), so the driver hits paths the vendor never exercised. Nearly every late-stage HW-glue patch in the fleet is one of these seven.",
+        "ordering_and_race": {
+          "signature": "A child device, codec, or client never binds, while the parent probes fine. Or a subsystem is configured before it is ready and silently does nothing.",
+          "mechanism": "A flag/state is published after the consumer already ran, or a bind is attempted before the provider is live. Android's init sequencing hid the gap.",
+          "diagnostic": "Find the consumer's early-return and check whether the value it tests is set before or after the call that triggers it. Line numbers matter more than logic here.",
+          "fix_shape": "Move the assignment above the trigger, or wait for the readiness event.",
+          "fleet_evidence": [
+            "amplifiers: cs40l26: set cs40l26_loaded before MFD child probe fires (aurora, sol) -- flag set one line too late, so devm_mfd_add_devices ran the codec child while the flag was still false",
+            "Wait for FunctionFS FFS_ACTIVE before configfs_set_udc (aurora, sol)"
+          ]
+        },
+        "nonfatal_treated_as_fatal": {
+          "signature": "probe fails with an error from a feature you do not need or do not have.",
+          "mechanism": "Vendor code aborts on a condition that is always true on their hardware/firmware but optional on ours. Secure boot, an absent coefficient, an unreleased overlay, a missing host mode.",
+          "diagnostic": "Follow the errno back to its origin and ask whether that path is required for the function you actually want.",
+          "fix_shape": "Degrade gracefully -- warn and continue, or return a soft errno instead of aborting.",
+          "fleet_evidence": [
+            "soc: qcom: eud: aurora: don't abort enable_eud() on secure-EUD failure",
+            "amplifiers: cl_dsp: return -ENOENT when a coeff control is missing",
+            "video: mdp3: Continue when the overlay wasn't released (narwhal, ray, sawfish, skipjack)",
+            "usb: hcd: Handle when host mode isn't available",
+            "hci_core: handle incorrect specified max page number"
+          ]
+        },
+        "nondeterministic_identity": {
+          "signature": "A by-name or by-id lookup resolves on one boot and not the next, or resolves on the reference device but not the port.",
+          "mechanism": "Platform/MFD child IDs and device names are assigned by registration order. Change the module set or load order and the name changes.",
+          "diagnostic": "Compare the actual node/component name at runtime against the string the consumer looks up.",
+          "fix_shape": "Pin the id explicitly rather than relying on allocation order.",
+          "fleet_evidence": [
+            "amplifiers: cs40l26: pin the codec MFD child platform id",
+            "audio: monaco: bind haptics codec by deterministic MFD child"
+          ]
+        },
+        "polarity_and_level_convention": {
+          "signature": "A device is electrically present and correctly described in DT, but does not answer on its bus at all -- no chip ID is ever read.",
+          "mechanism": "The DT flag (GPIO_ACTIVE_LOW/HIGH, IRQ polarity) and the driver's convention for the same line disagree, so the two inversions do not cancel. Common when a driver is transplanted from another branch, since each branch's driver matches the DT it shipped with.",
+          "diagnostic": "Hexdump the property on both watches and compare cells: od -An -tx1 <node>/reset-gpios. Then read the release/assert call sites in both drivers' sources. Do not compare decoded text -- the difference is one flags cell.",
+          "fix_shape": "Express the line in physical levels (gpiod_set_raw_value_cansleep) so it is correct under either DT flag, or fix the flag. Polarity is a property of the part, not the board.",
+          "fleet_evidence": [
+            "bcm_bzhw: Use inverted IRQ lines polarity (kido)",
+            "Bluetooth: Fix incorrect gpio definition in device tree (MagneFire)"
+          ],
+          "worked_example_sol_2026_08_16": "sol had no soundcard and no haptics; cs40l26 probe failed with 'Failed to configure PLL' then -110. Chain, all primary-sourced: (a) cs40l26_set_pll_loop() at cs40l26.c:4900 is the FIRST control-port access, ahead of the DEVID read at :4912, so the absence of any chip-ID line meant the chip never answered; (b) reset-gpios hexdumped on both watches -- identical phandle 0x62 and GPIO 13, differing only in the flags cell: aurora 0x00000000 (ACTIVE_HIGH), sol 0x00000001 (ACTIVE_LOW); (c) both drivers read from the amplifiers git mirror -- seluna (sol's stock) releases reset with set_value(...,0) and asserts with 1; pixel-watch (aurora's, which sol now builds) is exactly inverted. Each pairs with its own DT to drive the line physically HIGH, which is what the part needs since RESET is active low on the CS40L26A. sol's DT plus aurora's driver inverts twice and holds the line low. Cost: zero builds, zero flashes -- three comparisons. Fix: meta-sol patch 0007 using the raw accessors."
+        },
+        "idempotency": {
+          "signature": "Works once, fails on the second call -- after a restart, a retry, or a module reload.",
+          "mechanism": "Android's init calls the entry point exactly once. systemd units, udev, and manual modprobe during bring-up call it repeatedly.",
+          "fix_shape": "Make enable/setup paths re-entrant.",
+          "fleet_evidence": [
+            "bt: btpower: make bt_clk_enable idempotent (aurora, sol)"
+          ]
+        },
+        "pm_and_suspend_assumptions": {
+          "signature": "Input or a peripheral dies after the screen blanks, or wake events are missed/duplicated.",
+          "mechanism": "Vendor drivers assume Android's suspend policy and wakelock model. AsteroidOS blanks and suspends on different terms.",
+          "fix_shape": "Hold a wakelock while the screen is on, refuse to suspend the controller while awake, or add the delay the wake path needs.",
+          "fleet_evidence": [
+            "synaptics_i2c_rmi4: Adds a wakelock when the screen is on",
+            "IT7260: Don't suspend the controller while the watch is awake",
+            "touchscreen: Add delay for wakeup report -- applied to belugadium, cyttsp5, focaltech, raydium, it7260 (x3). Six different drivers, one requirement: AsteroidOS needs the delay before the wakeup report. Treat as a fleet standard, not a per-device bug."
+          ]
+        },
+        "silently_unread_dt_properties": {
+          "signature": "No error at all -- the driver probes, but behaviour (calibration, limits, thresholds) is subtly wrong.",
+          "mechanism": "of_property_read_u32() on a property the driver does not know returns an error the driver ignores, leaving its built-in default. Unknown DT properties never fail; they silently drop board configuration.",
+          "diagnostic": "When transplanting a driver across branches, enumerate which property names each version actually reads and diff that against the node.",
+          "fix_shape": "Port the missing reads, or accept the defaults knowingly and record it.",
+          "worked_example_sol_2026_08_16": "sol's cs40l26 node carries cirrus,f0-default, cirrus,redc-default, cirrus,bst-ctl-microvolt, cirrus,bst-ipk-microamp, cirrus,bst-dcm-en, cirrus,dc-wd-*, cirrus,dbc-enable, cirrus,pwle-zero-cross-en and cirrus,vpbr-thld-uv. Aurora's driver reads none of those (it reads cirrus,vpbr-thld-mv). So LRA resonance calibration and boost-converter limits set by sol's board designer are currently unread -- open item once probe succeeds; haptic strength and safety margins may differ from stock. Note this class is also why the -uv/-mv difference was NOT the probe failure: an unknown property cannot fail a probe."
+        },
+        "subsystem_too_divergent_to_patch": {
+          "signature": "A vendor subsystem is so far from the fleet's model that each fix uncovers another.",
+          "fix_shape": "Transplant the whole subsystem from a known-good tree instead of repairing the vendor one. This is the single most-repeated structural move in the fleet.",
+          "fleet_evidence": [
+            "Backport mainline 4.1 Bluetooth subsystem -- 17 device layers, three different authors. Nobody debugs a vendor BT stack; they replace it.",
+            "mdss: Import video driver from Marshmallow (MagneFire)",
+            "Revert 'Add Nitrous driver for BT power management' + 'Use Bluesleep instead of Nitrous' -- when a vendor PM driver fights the fleet model, revert it rather than accommodate it (smelt, sturgeon, wren, and kido's bluesleep variant on 7 layers)"
+          ]
+        },
+        "cross_branch_transplant_skew": {
+          "signature": "A module transplanted from another branch builds and loads, but something on the far side of it never works -- and the failure is nowhere near the transplanted code.",
+          "mechanism": "Vendor trees ship a driver and everything that pairs with it (its device tree, and the modules that exchange symbols with it) as one generation. Take one half from another branch and the contract silently breaks. Three ways this shows up, all seen on sol in a single day: (1) DT PROPERTY NAMES differ -- harmless, the new driver just ignores them and uses defaults, see silently_unread_dt_properties; (2) DT FLAG CONVENTIONS differ -- fatal, see polarity_and_level_convention; (3) a SYMBOL THE OTHER HALF READS loses its writer -- fatal, and the hardest to see, because the symbol still resolves at link time and the module loads clean.",
+          "diagnostic": "Before transplanting, and again when something downstream misbehaves, diff the two branches for: property names read, GPIO/IRQ flag conventions, and cross-module symbols. For the last one, grep BOTH branches for every symbol the consuming module externs -- a count of 0 writers in the branch you took is the bug.",
+          "fix_shape": "Port the missing half forward as a small patch rather than reverting the transplant. The transplant is usually there for a good reason (the original branch does not build, is bazel-only, etc.).",
+          "worked_example_sol_2026_08_17": "sol had NO sound card: monaco-asoc-snd deferred forever, logging 'snd_cs40l26_loaded: 0' and 'Card uninitialized'. monaco.c gates the card on a tri-state -- 1 add the haptics DAI, 0 defer and return NULL, anything else skip haptics but STILL bring the card up. The int is defined and exported by machine_dlkm itself; the CODEC is meant to write it. Counting writers across branches: seluna amplifiers = 2 files mention it (cs40l26-codec.c:19 extern, :1153 = 1 on success, :1159 = -1 on failure); pixel-watch amplifiers = 0 files, no writer at all. sol's audio module is on the seluna KBR (so it HAS the gate) while its amplifiers had been moved to pixel-watch (so it LOST the writer). Fixed by meta-sol patch 0008, mirroring seluna's semantics. Trap worth noting: the codec also externs a SIMILARLY NAMED but different symbol, `cs40l26_loaded` (a bool from cs40l26.c) which gates the codec's own probe -- confusing the two sends you to the wrong patch.",
+          "second_trap_autorev": "The first hypothesis here was 'AUTOREV pulled a newer audio module that added an unsettable gate', supported by real evidence: aurora pins SRCREV_audio while sol uses ${AUTOREV}, and aurora's pinned monaco.c has zero occurrences of card_defer_probe against sol's. That hypothesis was WRONG, and pinning would have been the wrong fix -- aurora is on a different KBR entirely (android-msm-eos-...-dr-eos vs sol's android-msm-seluna-...), so its revision is not even reachable on sol's branch. The lesson: when comparing two devices' pinned revisions, check they are on the SAME BRANCH before concluding one is 'newer' than the other."
+        },
+        "capability_probed_by_existence_not_function": {
+          "signature": "A capability check passes, then every use of that capability fails. Or a port 'supports' an interface it cannot actually drive.",
+          "mechanism": "Kernels frequently register a sysfs directory or device node for a subsystem that is compiled in but not wired to hardware, or is a compatibility stub. Testing for the DIRECTORY is not testing for the FUNCTION.",
+          "diagnostic": "Test for a specific attribute FILE you will actually read or write, not the parent directory. Then check it is writable, not merely present.",
+          "fix_shape": "Probe the leaf, e.g. [ -w .../android0/enable ] rather than [ -d .../android0 ]. And never let a probe script's failure be fatal to the unit that runs it.",
+          "worked_example_fleet_2026_08_17": "/sys/class/android_usb/android0 exists on all four watches measured (sturgeon 3.10, beluga 4.9, aurora 5.15, sol 5.15) but only sturgeon has the enable/iSerial/functions attributes -- on the other three it is an empty stub. meta-asteroid's init_ffs writes to it unconditionally, and usb-moded.service runs it as a non-'-'-prefixed ExecStartPre, so on beluga every write fails with EACCES, init_ffs exits 1, and usb-moded enters a restart loop until systemd gives up. A directory-existence check was a false positive on 3 of 4 devices and took out USB entirely on one. See <port-reports>/20260817_usb_topology_audit_and_plan.md."
+        },
+        "probe_order_race_with_silent_giveup": {
+          "signature": "One sysfs attribute of a driver is permanently dead (EAGAIN/ENODATA) while its siblings all read fine, and nothing logs an error after boot.",
+          "mechanism": "A consumer driver resolves a resource ONCE in probe -- an IIO channel, a regulator, a phandle -- and on failure stores NULL and continues instead of returning -EPROBE_DEFER. If the provider has not finished probing yet, the consumer is crippled for the lifetime of the boot, silently.",
+          "diagnostic": "Compare PROBE COMPLETION timestamps in early dmesg, not module load order -- they are different things and the distinction has cost this project a wrong 'disproved' verdict. Read the provider's 'initialized' line and the consumer's 'probed successfully' line and check which came first.",
+          "fix_shape": "Preferred: make the consumer return -EPROBE_DEFER. When the driver is off-limits (shared/vendor code), move the consumer's module load later -- out of initramfs into the rootfs module list -- so the provider is long since up.",
+          "worked_example_sol_2026_08_17": "sol showed battery -1 everywhere. QBG was fine (soc=41 in its own logs, and every QBG IIO channel readable by hand including in_energy_capacity_input=41), but /sys/class/power_supply/sw5100_bms/capacity returned ENODATA and battery/capacity EAGAIN. Cause, from early dmesg: 'sw5100_bms: SW5100 BMS driver probed successfully' at t=1.237 vs 'qti_qbg: QBG initialized!' at t=1.677 -- the consumer probed 0.44s too early. sw5100_bms.c does `iio_list = sw5100_get_ext_channels(...); if (!IS_ERR(iio_list)) bms->iio_chan_list_qg = iio_list;` with NO else and no defer, so the channel list stayed NULL forever. An earlier session 'disproved' a probe-order theory by observing aurora has the same MODULE ORDER -- true but irrelevant, since the race is in probe completion. google-modules/bms is on the do-not-patch list, so the fix moved sw5100_bms from the initramfs module list to the rootfs one."
+        }
+      },
+      "fleet_baseline_patch_ledger": {
+        "purpose": "Patches that recur across many device layers. On a new port these are expected cost, not findings -- apply the ones matching the kernel era first, then debug what is left. Counts are distinct meta-* layers carrying the same patch (2026-08-16 survey).",
+        "build_and_toolchain": {
+          "note": "Largest single category. Old Android kernels do not build with a modern GCC/binutils/make. Expect a run of these before anything boots; they carry no device knowledge.",
+          "entries": [
+            "ARM: 8933/1: replace Sun/Solaris style flag on section directive -- 26 layers",
+            "scripts/dtc: Remove redundant YYLOC global declaration -- 23 layers",
+            "ARM: uaccess: remove put_user() code duplication -- 20 layers",
+            "arm: LLVMLinux: use static inline in ARM ftrace.h -- 6 layers",
+            "Per-subsystem 'Fix compilation.' patches (MagneFire: camera_v2, cpuidle, gpu, ipa_v2, oppo, pinctrl, soc-qcom, usb-gadget, vl53l0x, btfm_slim, cyttsp5, bbd2.0) -- mechanical, one per subsystem that fails",
+            "Warning-suppression family: Make warnings non-fatal / Ignore compilation warnings / Don't fail on pointer, int, return issues / Disable new gcc 7.1.1 warnings",
+            "Out-of-tree build enablement: Remove export from Kbuild files; dsp: Compile codecs for out-of-tree builds; net: bcmhd: Allow compilation as module; usb: gadget: include gadget folder"
+          ]
+        },
+        "kernel_feature_backports": [
+          "vfs: allow umount to handle mountpoints without a mounted filesystem -- 13 layers",
+          "random: introduce getrandom(2) system call + ARM: wire up getrandom syscall -- 10 layers each, always paired",
+          "Backport mainline 4.1 Bluetooth subsystem -- 17 layers"
+        ],
+        "android_infrastructure_removal": [
+          "ion: don't use lmk; Removes some references to the low memory killer",
+          "Disable tracing / msm-mdss-mdp: Don't use tracing features (3 layers) / Create copy of devfreq_trace.h (3 layers)",
+          "Removes some Android build process files that shouldn't be there",
+          "Reduce kernel verbosity; touchscreen: Disable extlibs; broadcom-modem-rpc: Disable logs"
+        ],
+        "display_and_compositor": [
+          "fbdev: Don't use ioctl for FBIOBLANK (the hwcomposer already does it)",
+          "mdss_mdp_pipe: Don't allocate first RGB pipe",
+          "video: mdp3: Continue when the overlay wasn't released -- 4 layers",
+          "video: fbdev: add qcom continuous-splash framebuffer",
+          "video: fbdev: msm: Provide mdss_dsi_switch_page"
+        ],
+        "initramfs_and_dt": [
+          "initramfs: Don't skip initramfs -- 4 layers (beluga, hoki, rubyfish, triggerfish)",
+          "dts: Add stock <codename> device trees -- the normal way a new device's DT enters the tree (hoki, rover, rubyfish, oppo)",
+          "dts: <codename>: Remove USB gadget function list (sawshark) -- stock gadget lists conflict with usb-moded"
+        ],
+        "sensorfw_adaptor_defaults": {
+          "note": "Not kernel patches -- sensorfw adaptor tuning, but the same recurring-fix character. Check these when a sensor works but feels wrong rather than being absent.",
+          "entries": [
+            "HybrisAlsAdaptor: Set default delay (fixes excessive lag)",
+            "HybrisStepCounterAdapter: Set delay to normal speed",
+            "HybrisHrmAdaptor: Set default delay to 200 ms",
+            "HybrisWristGestureAdaptor: Use tilt sensor for tilt-to-wake"
+          ]
+        }
+      },
+      "method_rules": {
+        "diff_ladder": "Climb in this order, stopping as soon as it answers. Each rung is cheaper than the one below and none of them needs a build: (1) runtime diff against a working reference watch -- same query both sides, compare sysfs values, lsmod, dmesg, unit state, module ORDER; (2) device-tree diff of the specific node, hexdumped cell by cell, not decoded; (3) source diff of the driver ACROSS BRANCHES, not just within one; (4) only then hypothesis-and-build. The sol cs40l26 reset polarity bug was found at rung 3 after five failed attempts at rung 4.",
+        "grep_the_fleet_first": "Before writing any patch, grep every meta-* layer for the driver, SoC and symptom. Half of what a new port needs already exists under another codename, and a fleet-grounded fix reviews faster because co-maintainers recognise it.",
+        "transplant_over_repair": "When a vendor subsystem is structurally wrong for AsteroidOS, replace it wholesale from a known-good tree. Cheaper and more reviewable than a chain of point fixes.",
+        "revert_over_accommodate": "When a vendor driver fights the fleet's model (typically BT power management), revert it and use the fleet's own driver.",
+        "one_variable_per_cycle": "Standing project rule, and the corpus supports it: every reusable patch in the fleet is small and single-purpose.",
+        "reference_device_caveat": "A reference watch answers what its own hardware does. Where the port's DT, firmware or board genuinely differ, the reference tells you the CONVENTION, not the value -- as with the reset flags cell, where aurora's driver was right and aurora's DT value was not transferable."
+      },
+      "commit_message_conventions": {
+        "observed": "Fleet porters write SHORT rationales. Measured 2026-11-14 over every non-merge commit in meta-smartwatch, identities merged by address, median words per whole commit message: FlorentRevest 10 over 1296 commits, MagneFire 13 over 1175, casept 10 over 58, dodoradio 21 over 58. Long messages are reserved for genuinely surprising mechanisms, and the tail is long: FlorentRevest reaches 592 words and MagneFire 473. The earlier figures here (28, 32 and 46 words) are withdrawn: they counted one porter as two and the population they were measured over was never recorded, so they could not be reproduced.",
+        "content_rule": "State the mechanism, not the journey. What was broken, why this fixes it, what else was considered. No history of the debugging.",
+        "upstream_status": "Essentially always 'Upstream-Status: Inappropriate' with a short reason -- these are deliberately downstream device glue. 324 of 336 patches carry Inappropriate, 7 Pending."
+      }
+    },
+    "entries": [
+      {
+        "topic": "sparrow_qt6_confirmed_status",
+        "description": "sparrow (ASUS ZenWatch 2) confirmed booting to homescreen under Qt 6.11 as of 2026-05-14. Required fixes: mkcal TIMED_SUPPORT=OFF, QT_ENABLE_HIGHDPI_SCALING=0, Application_p itemChange sizing, FirstRunConfig and TimezonePage DBus QDBusVariant coercion, Icon FBO render target removal, compositor.qml null guards and signal arrow functions. Full touch interaction working after HiDPI fix. Known remaining issues: GL framebuffer incomplete stuttering, LayerStack back gesture non-functional (QWlExtendedSurface), timed crash loop.",
+        "device": "sparrow",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "vertical_launcher_smooth_swipe_animation",
+        "type": "feature_origin",
+        "summary": "Smooth animation for top-edge swipe navigation in vertical launcher was proposed and co-authored by MagneFire. The implementation required setting grid state before animating contentY to prevent homescreen visibility issues.",
+        "contributor": "@dodoradio",
+        "approximate_date": "2026-04",
+        "confidence": "confirmed",
+        "supersedes": null,
+        "source_thread_topic": "vertical launcher optimization review and top-edge swipe animation"
+      },
+      {
+        "topic": "launcher_position_tracking_philosophy",
+        "type": "architectural_decision",
+        "summary": "Stock AsteroidOS launchers rely on ListView's built-in currentIndex for position persistence rather than manual lastLaunchedIndex tracking. This decision was reinforced during vertical launcher review when maintainers questioned the necessity of explicit index tracking. The stock horizontal launcher demonstrates this pattern.",
+        "contributor": "core maintainers",
+        "approximate_date": "2026-04",
+        "confidence": "confirmed",
+        "supersedes": null,
+        "source_thread_topic": "vertical launcher lastLaunchedIndex refactoring discussion"
+      },
+      {
+        "topic": "beluga_gps_fix",
+        "type": "porting_fix",
+        "summary": "GPS binary on beluga/belugaxl is android.hardware.gnss@1.0-service.cxd5603 (Sony CXD5603 chip), not the generic name. The vendor RC at /vendor/etc/init/android.hardware.gnss@1.0-service.cxd5603.rc is correct and the binary exists. The conflicting generic service from meta-asteroid init.rc fails silently (non-fatal). Fix: add geoclue-provider-hybris-binder to MACHINE_EXTRA_RRECOMMENDS in beluga.conf. GPS confirmed working after install (0/22 satellites outdoor).",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "snshub_device_permissions",
+        "type": "porting_fix",
+        "summary": "On beluga and potentially other OPPO devices, the Android vendor RC post-fs-data trigger sets chmod 0777 on snshub character devices. This trigger never fires on AsteroidOS because vold does not run. The sensors HAL (running as Android user system) fails to open /dev/std_sns and crashes with exit 255. Fix: udev rules for KERNEL==\"std_sns\", MODE=\"0666\" and same for snshub, sns_batch, snshub_data. Without this fix the sensors HAL cannot register with hwservicemanager and binder-path sensors are unavailable.",
+        "affected_devices": [
+          "beluga",
+          "belugaxl",
+          "orca"
+        ],
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "beluga_sensor_architecture",
+        "type": "porting_knowledge",
+        "summary": "beluga has no codename.sensors.so for direct libhybris dlopen. sensorfwd uses gbinder (binder via /dev/hwbinder) exclusively to reach the Android sensors HIDL service. The sensors HAL (android::MCUSensor class) communicates with the OPPO sensor hub MCU via nanopb protobuf over /dev/std_sns. The deamonserver service (com.oppo.sensorhub.service.IDeamonService) uses /dev/snshub_data for higher-level MCU commands. These are separate channels to the same Apollo3 MCU.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "beluga_step_counter_mcu_nvm",
+        "type": "porting_known_issue",
+        "summary": "Step counting on beluga/belugaxl requires the Apollo3 MCU pedometer algorithm to be activated in non-volatile memory. WearOS writes this NVM configuration when the health stack first activates step counting (requires actual walking, not just pairing). This state persists across all power cycles. AsteroidOS never writes it. Users who owned the device and used WearOS health before flashing AsteroidOS have working step counters. Fresh devices or devices flashed immediately after bootloader unlock without WearOS health use do not. Confirmed by community reports. getService mcu ERROR in deamonserver logs is NOT the cause - confirmed working devices show the same error.",
+        "workaround": "Boot WearOS, complete pairing with WearOS app, walk until steps appear in health UI, then flash AsteroidOS",
+        "domain": "porting",
+        "confidence": "high-community-confirmed"
+      },
+      {
+        "topic": "beluga_wearos_restore_partitions",
+        "type": "porting_procedure",
+        "summary": "Restoring beluga/belugaxl to WearOS requires: fastboot erase userdata, fastboot erase cache, then flash modem, oem, vendor, system, boot from dump. tz/sbl1/rpm/aboot are write-protected (remote: Critical partition flashing is not allowed) even with unlocked bootloader. persist/keystore/keymaster should not be touched (device-specific crypto keys). userdata is encrypted on beluga which makes the spinning balls reinstall sequence involve TrustZone key generation - may take 30+ minutes. userdata partition-type is ext4. fastboot format userdata creates ext2 via mke2fs which may not clear ext4 superblock properly - prefer fastboot erase.",
+        "domain": "porting",
+        "confidence": "partial-in-progress"
+      },
+      {
+        "topic": "beluga_performance_single_core",
+        "type": "porting_knowledge",
+        "summary": "beluga/belugaxl runs on a single CPU core by design (underclock script identical to catfish, disables cpu1-3). Performance is slower than catfish not due to clock speeds (both msm8909w at same frequencies) but due to double the pixel count: 320x360=115200 vs catfish 240x240=57600 pixels. GPU runs at max 307.2MHz constantly. The msm-adreno-tz governor is configured but single-core CPU bottleneck dominates for QML rendering.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "belugaxl_qt6_confirmed_status",
+        "description": "belugaxl (OPPO Watch 46mm, MSM8909W, kernel 4.9, 320x360 rectangular-portrait screen) confirmed booting and running under Qt 6.11 as of 2026-05-16. No GL framebuffer errors. Noticeably smoother than Qt5 on same hardware — Qt6 scene graph improvements are evident. Same MCE gconf blanking issue as sparrow on first boot (inhibit_blank_mode and tklock_blank_disable). AoD working. Performance subjectively better than Qt5 baseline.",
+        "device": "belugaxl",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "narwhal_qt6_confirmed_status",
+        "description": "narwhal (LG Watch W7, round screen, kernel 4.9) confirmed booting and running under Qt 6.11 as of 2026-05-16. No GL framebuffer errors. Full DIM → LPM_ON → OFF display blanking sequence fires correctly from first boot without needing the MCE gconf defaults fix. Physical analog hands confirmed syncing correctly to Qt6 time data on first boot. WiFi ConnMan agent persists correctly across reboot — the WiFi reconnect regression seen on sparrow is not a general Qt6 issue. Performance feels slightly improved over Qt5.",
+        "device": "narwhal",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "narwhal_android_base_note",
+        "type": "porting_correction",
+        "summary": "narwhal's PREFERRED_VERSION_android is Oreo (android-8.0.0_r36), confirmed via its own machine.conf. It is NOT a useful direct comparison point for nemo's Nougat work despite being a working reference device of similar vintage — its Android base generation differs from nemo's real one. Use narwhal for general working-port-on-the-same-tooling comparisons, not for Android-version-specific questions.",
+        "domain": "porting",
+        "confidence": "confirmed",
+        "device": "narwhal"
+      },
+      {
+        "topic": "gl_framebuffer_incomplete_msm8226_specific",
+        "description": "GL_FRAMEBUFFER_INCOMPLETE_ATTACHMENT (0x8cd6) errors firing on every render frame under Qt6 RHI are confirmed specific to MSM8226 (sparrow / ASUS ZenWatch 2). The same error was investigated on belugaxl (MSM8909W) and narwhal and does not appear on either. MSM8909W and MSM8937 drivers handle Qt6 RHI framebuffer requirements correctly. The MSM8226 GLES driver does not support the texture format or attachment configuration Qt6 RHI requests by default. This is not fixable at the QML layer. Requires Qt6 RHI backend configuration or EGL format negotiation fix in lipstick or the hwcomposer QPA plugin.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "mce_gconf_fresh_image_blanking_regression",
+        "description": "Fresh Qt6 images on all tested devices (sparrow, belugaxl) boot with inhibit_blank_mode=3 (stay-on) and tklock_blank_disable=1 (autoblank disabled) in /var/lib/mce/builtin-gconf.values. The shipped file only contains display_brightness=5, providing no override for these keys. MCE runs with whatever values it finds, and the wrong values prevent the display from ever blanking. Fix shipped in meta-asteroid PR #244: add inhibit_blank_mode=0 and tklock_blank_disable=0 as explicit defaults. Confirmed fixed on sparrow and belugaxl. narwhal did not reproduce the issue on the same images — cause unknown but may be timing-related.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "kernel_bass_parity_rule",
+        "type": "porting_methodology",
+        "summary": "When porting a device whose kernel shares an SoC family with bass (msm8226, msm8909w variants), always run 'diff <(ls meta-bass/recipes-kernel/linux/linux-bass/) <(ls meta-device/recipes-kernel/linux/linux-device/)' early. Every patch present in bass but absent in the new port is a porting gap. On nemo, five missing patches explained broken SSH (getrandom), broken Bluetooth (BT 4.1 backport), and broken haptics (ff_memless vibrator). Apply these patches first before debugging peripheral services; they often explain failures that otherwise look like HAL or config problems. CAVEAT (added 2026-06-27): this rule is reliable for KERNEL patches specifically. It does NOT extend to the Android userspace tarball/HAL layer — see nemo_android_base_generation_mismatch for a case where 'parity with bass' was actively the wrong target, because bass's own tarball turned out to be the wrong Android generation for nemo's real hardware.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo"
+      },
+      {
+        "topic": "getrandom_old_kernel_glibc_241",
+        "type": "porting_gotcha",
+        "summary": "glibc 2.36+ removed the /dev/urandom fallback in arc4random(). It calls getrandom() exclusively. getrandom() was added to Linux in 3.17. Any watch on a kernel older than 3.17 (which covers virtually all Android Wear 1.x/2.x devices: nemo, bass, catfish, sparrow etc. — all run 3.10.x) will fail with 'Fatal glibc error: cannot get entropy for arc4random' in any process that uses arc4random. The preauth child in sshd is the first visible victim: it dies with SIGSYS (signal 31), causing 'mm_reap: preauth child terminated by signal 31'. The fix is to backport the getrandom() syscall to the device kernel. Every watch port in meta-smartwatch except nemo already had this patch from bass. The diagnostic path: run sshd -d on an alternate port forwarded through 'adb forward' to capture the fatal error directly.",
+        "affected_kernel_versions": "< 3.17",
+        "affected_glibc_versions": ">= 2.36",
+        "affected_devices_confirmed": [
+          "nemo"
+        ],
+        "affected_devices_likely": "any AsteroidOS device on a 3.10.x kernel that was freshly ported without the getrandom backport",
+        "fix": "Two kernel patches: 'random-introduce-getrandom-2-system-call.patch' (function implementation + generic syscall number) and 'ARM-wire-up-getrandom-syscall.patch' (ARM syscall table entry, getrandom = __NR_SYSCALL_BASE+384). Bass already carries both; copy from meta-bass.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "getrandom_patch_adaptation_3_10_nemo",
+        "type": "porting_procedure",
+        "summary": "The bass getrandom kernel patches do not apply cleanly to nemo's 3.10.40 tree because nemo already backported renameat2(276), seccomp(277) that bass had not. Required adaptations: (1) x86 syscall table hunks are irrelevant for ARM — drop them. (2) asm-generic/unistd.h hunk context must be updated to insert getrandom(278) after seccomp(277) not after finit_module(273). (3) include/linux/syscalls.h context needs sys_seccomp declaration added between sys_finit_module and #endif. (4) ARM-wire-up patch: uapi/asm/unistd.h insert after seccomp(383) not sched_getattr(381); calls.S insert sys_getrandom after the existing sys_ni_syscall/sys_seccomp lines not after sched_getattr. Both adapted patches will apply with fuzz 2 which is acceptable (refresh with devtool --force-patch-refresh before PR). The asm-generic/unistd.h hunk from the generic patch can be DROPPED entirely for ARM — the ARM-specific patch handles the ARM syscall number independently via arch/arm/include/uapi/asm/unistd.h.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "bluesleep_vs_nitrous_bt_sleep",
+        "type": "porting_knowledge",
+        "summary": "The bass port uses bluesleep.c for Qualcomm BT sleep management (CONFIG_MSM_BT_SLEEP += bluesleep.o). The mainline 4.1 BT backport patch adds bluesleep_hci_event() calls to hci_ldisc.c and hci_sock.c. The nemo port uses nitrous.c (Google 'Nitrous Oxide' driver) instead, which does NOT provide bluesleep_hci_event() out of the box. bluesleep.c exists in the nemo kernel tree but is not compiled. RESOLVED 2026-06: the stub was wired into nitrous's own nitrous_wake_device_locked() wake path (matching the function bass's bcm_bluesleep driver serves) rather than left as a no-op or by compiling bluesleep.o. This pattern may repeat on other modern Qualcomm devices (Wear OS 2.x era) that use nitrous instead of bluesleep.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "adb_ssh_mutual_exclusion",
+        "type": "porting_debugging",
+        "summary": "On nemo and likely all AsteroidOS devices using usb-moded for USB mode management, ADB and SSH (RNDIS) are mutually exclusive — only one can be active at a time. Toggling requires going through the USB settings UI on the watch or a systemctl call. This makes SSH debugging via 'sshd on the running image' very difficult. The workaround for diagnosing sshd itself while in ADB mode: 'adb forward tcp:2222 tcp:2222', then run 'sshd -p 2222 -d -e' on the watch via adb shell, and ssh -p 2222 root@localhost from the laptop — the connection tunnels through ADB and requires no RNDIS IP routing.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "wifi_firmware_revision_suffix",
+        "type": "porting_gotcha",
+        "summary": "The bcmdhd WiFi driver (used on BCM4343x-family combo chips common in older Qualcomm Wear SoCs) appends a chip-revision suffix to firmware and NVRAM filenames at load time. For BCM43430_A1, it looks for fw_bcmdhd.bin_a1 and bcmdhd.cal_a1. If the android system tarball extracts only the base names (fw_bcmdhd.bin, bcmdhd.cal) without the revision suffix, the driver logs 'dongle image file download failed' at boot. RESOLVED on nemo (see nemo_wifi_status_2026_06_19): the real fix was not symlinking generic files to the suffixed names, it was shipping the actual correct _a1-suffixed firmware extracted from the device's own WearOS dump — generic content under the right filename still fails RF calibration (WLC_UP).",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "nemo_kernel_patch_adaptation_context",
+        "type": "porting_procedure",
+        "summary": "When adapting a kernel patch from another device (e.g. bass->nemo) and the patch fails with 'does not apply': (1) The reject files and kernel source both live at build/tmp-qtX/work-shared/<device>/kernel-source/ on the host (the 'git' dir inside the per-recipe work dir is a symlink to this). (2) sed -n 'N,Mp' on the actual source file shows exact context for the failing hunk. (3) The hunk header '@@ -start,count +start,count @@' must match the ACTUAL line count: context+removed=original_count, context+added=new_count. Off-by-one in the count causes 'malformed patch' when the tool reads past the hunk boundary. (4) Python scripts are the most reliable way to reconstruct complex patches from fragments when multiple hunks need different adaptations. (5) patch-fuzz QA can be suppressed with ERROR_QA:remove = \"patch-fuzz\" in local.conf during development, but must be cleaned up before PR (use devtool --force-patch-refresh).",
+        "domain": "porting",
+        "confidence": "confirmed"
+      },
+      {
+        "topic": "nemo_wifi_status_2026_06_19",
+        "type": "porting_update",
+        "summary": "Root cause: the bass-derived android-system tarball ships fw_bcmdhd.bin_a1, fw_bcmdhd_apsta.bin_a1, and bcmdhd.cal_a1 as SYMLINKS to generic base-name files that don't match the BCM43430_A1 chip on this hardware, causing WLC_UP (ioctl cmd 3) to fail with ret=-1. Fix: real _a1-suffixed firmware extracted from a WearOS factory system.img dump, installed over the broken symlinks. CONFIRMED on a clean cold flash with zero manual file copying: WiFi associates and pings out successfully. As of the nemo-port-clean rewrite (2026-06-27) these files are no longer committed to git at all — they come straight from the correctly-assembled Nougat system-dir tarball, see nemo_android_base_generation_mismatch.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo"
+      },
+      {
+        "topic": "nemo_meta_layer_is_literal_bass_clone",
+        "type": "porting_correction",
+        "summary": "CORRECTS the framing of nemo as merely 'same SoC family as bass, useful for comparison'. Confirmed via git log on the meta-smartwatch fork: commit 2c8e106 'nemo: clone meta-bass to meta-nemo using the new-watch script' is the literal genesis commit of the meta-nemo Yocto layer. The entire recipe/userspace layer was created by cloning meta-bass wholesale, not independently authored — treat any unexplained nemo recipe content as bass residue until proven otherwise. IMPORTANT EXCEPTION: the kernel SOURCE is not cloned — SRC_URI fetches the real LG/Google git tree (android-msm-nemo-3.10-marshmallow-mr1-wear-release) and its device tree files are confirmed genuine factory source (e.g. the BT node compatible=\"goog,nitrous\" with real GPIO numbers, matching the actual ttyHS99 hardware). So: kernel source = genuinely nemo's own; recipe/userspace layer (as of original 2017-era bring-up) = cloned bass, minimally adapted. SEE ALSO nemo_android_base_generation_mismatch — this entry describes the recipe-layer clone; that entry describes a deeper, more consequential discovery about the actual Android-system tarball itself. This pattern (clone-from-sibling-SoC for initial bring-up, kernel source genuinely device-specific) likely applies to other devices ported via the same new-watch script tooling — check genesis commit history before assuming any given recipe file is deliberately device-specific.",
+        "domain": "porting",
+        "confidence": "confirmed",
+        "device": "nemo"
+      },
+      {
+        "topic": "nemo_android_base_generation_mismatch",
+        "type": "porting_major_finding",
+        "summary": "MAJOR FINDING, supersedes the framing in earlier nemo entries that treated nemo's Android userspace problems as a series of independent bass-parity gaps. The android_nemo-mm.bb recipe fetched system-M1D64S.tar.gz, which is not a generic or shared blob — its build fingerprint is lge/bass/bass:6.0.1/M1D64S/3505725:user/release-keys, meaning it is LITERALLY bass's own real Android 6.0.1 (Marshmallow) factory dump. nemo's real OS, confirmed from its own WearOS factory dump and verified against the latest OTA on a live paired device, is Android 7.1.1 (Nougat, build NWD1.180306.004, SDK 25) — a full Android generation newer. Every individual fix found before this discovery (WiFi firmware, BT firmware, ADSP firmware, sensor_def config, platform identity strings, HAL symlinks, sensors.msm8226.so binary) was real and necessary, but was patching individual Nougat-sourced files into a Marshmallow-generation base — explaining why some symptoms (e.g. sensors) persisted even after every individually-checkable fix was applied and verified byte-identical to the dump. DECISION: stop patching the Marshmallow tarball. Build a correct Nougat-based system-dir tarball directly from nemo's own WearOS dump instead (see nemo_nougat_base_port_effort). Once the base itself is correct, prior per-file overrides should be (and were, on the nemo-port-clean branch) verified redundant by checksum and removed entirely rather than carried forward.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo",
+        "supersedes": "the implicit framing in nemo_meta_layer_is_literal_bass_clone, kernel_bass_parity_rule, and all 2026-06 *_status fields that treated nemo's issues as bass-parity gaps fixable by file-level patching"
+      },
+      {
+        "topic": "soc_generic_filename_not_guaranteed_shared",
+        "type": "porting_methodology",
+        "summary": "GENERAL PORTING LESSON, discovered via nemo but applicable to any device sharing an SoC with another. A filename that looks SoC-generic (e.g. sensors.msm8226.so, named after the chip, not the device) is NOT proof that the file's actual content is shared/interchangeable across devices using that SoC. Confirmed case: bass's and nemo's copies of sensors.msm8226.so have different md5 checksums despite the identical filename — bass's tarball shipped bass's real sensor HAL implementation under that generic-sounding name. The same was true of the ADSP firmware blobs and the BT patchram firmware (which used an entirely wrong chip model number, not just a stepping variant). Lesson: when porting via a sibling-SoC clone, verify file CONTENT against the target device's own factory dump via checksum, even for files whose names suggest they should be SoC-wide shared blobs. This was specifically caught by dodoradio's instinct to question sensors.msm8226.so during nemo's sensor investigation.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo"
+      },
+      {
+        "topic": "nemo_property_symlink_atomicity_rule",
+        "type": "porting_correction",
+        "summary": "CORRECTS and REPLACES the earlier (wrong) nemo_ro_product_board_no_op_sed_confirmed entry, which claimed ro.product.board must remain the literal string 'bass' and that changing it to 'nemo' or 'msm8226' causes an indefinite hang, root cause unidentified, tested three times. That conclusion was an artifact of an INCOMPLETE fix, not evidence the value itself matters. The real mechanism: Android's HAL module loader resolves <module>.<property-value>.so at runtime. The bass-derived tarball only ships *.bass.so-named HAL symlinks/files (hwcomposer.bass.so, gralloc.bass.so, memtrack.bass.so, sensors.bass.so, plus real files lights.bass.so/power.bass.so). Changing ro.product.board (and ro.product.name/device) to 'nemo' WITHOUT simultaneously creating matching *.nemo.so symlinks makes the HAL loader look for files that don't exist, which is what caused the launcher hang previously attributed to 'the value itself'. CONFIRMED FIX (2026-06): change ro.product.name, ro.product.device, AND ro.product.board to 'nemo' together, in the SAME change, alongside six new *.nemo.so HAL symlinks (hwcomposer/gralloc/memtrack mirroring bass's own /usr/libexec/hal-droid/ symlink targets exactly; sensors via the local sensors.msm8226.so; lights/power symlinked to the existing bass-named real files since those aren't symlinks on this platform). Launcher boots normally with this complete, atomic fix. Do NOT change board/name/device properties without also adding matching HAL symlinks in the same change — that incomplete-change failure mode is what produced the original (wrong) three-times-confirmed entry.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo",
+        "supersedes": "nemo_ro_product_board_no_op_sed_confirmed (fully retracted — do not trust if encountered elsewhere)"
+      },
+      {
+        "topic": "nemo_bt_fix_confirmed",
+        "type": "porting_fix",
+        "summary": "SUPERSEDES the earlier nemo_bt_silence_diagnostic_evidence_2026_06_19 entry, which documented extensive tx/rx UART counter and GPIO diagnostics on a silent BT chip and left the root cause as an open hypothesis (LPO clock, missing vendor firmware-download HCI command). The actual root cause was much simpler and was found later: patchram.service (an untouched copy of bass's unit file) pointed brcm_patchram_plus at /vendor/firmware/4343A0.hcd for a BCM4343A0 chip. nemo's real hardware, confirmed via its own WearOS dump's firmware directory, is a BCM43430A1 — a different chip model number entirely, not a stepping variant — and that exact filename did not exist on the device, so the patchram firmware load silently failed every boot and the chip never came up far enough to respond to anything on the UART (matching the previously-observed tx:37837 rx:0 symptom exactly, but for the much more mundane reason of 'never successfully initialized' rather than any of the deeper hypotheses). Fix: ship BCM43430A1.hcd (from nemo's own WearOS dump) and correct the firmware path/description in patchram.service. CONFIRMED on hardware: BLE pairs and connects to Gadgetbridge. The CFLAGS:append:nemo = \"-DLPM_BASS\" compile flag (separate bass-named residue in the same recipe) was also renamed to LPM_NEMO after confirming the upstream patchram source has an identical-content #ifdef LPM_NEMO block — purely a naming fix, no behavior change. STILL OPEN: BT pairing still requires manual PIN entry rather than auto-trust; not yet investigated.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo",
+        "supersedes": "nemo_bt_silence_diagnostic_evidence_2026_06_19 (fully retracted as a diagnosis — the diagnostic METHODOLOGY described there, checking UART tx/rx counters before GPIO/firmware theorizing, remains generally sound practice for any future silent-radio investigation, but the specific conclusions and open hypotheses for nemo are obsolete)"
+      },
+      {
+        "topic": "nemo_adsp_firmware_fix_confirmed",
+        "type": "porting_fix",
+        "summary": "ADSP PIL load was failing with 'Invalid firmware metadata' at boot. Root cause: the firmware blobs (adsp.mdt + adsp.b00-b08,b10,b11 — note no b09 exists) shipped in the bass-derived tarball were bass's own ADSP firmware, not nemo's. Fix: shipped the correct files extracted from nemo's WearOS dump. CONFIRMED on hardware: PIL load now succeeds cleanly (Brought out of reset / Power+Clock ready interrupt received / subsystem error monitoring up), where it previously failed at the metadata-parsing stage every boot. IMPORTANT CAVEAT: this fix alone did NOT bring up sensors. sensorfwd continued to fail identically (no sensors found, alsadaptor instantiation failure) even after this fix plus the sensor_def_nemo.conf fix plus the platform-identity fix plus the sensors.msm8226.so binary fix — all four confirmed correct by checksum, sensors still broken. This persistent failure despite every checkable file being correct was the strongest evidence pointing toward nemo_android_base_generation_mismatch (i.e. the remaining blocker is likely Marshmallow/Nougat ABI incompatibility, not a missing file).",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo"
+      },
+      {
+        "topic": "nemo_nougat_base_port_effort",
+        "type": "porting_major_effort",
+        "summary": "Effort to replace the Marshmallow tarball entirely (see nemo_android_base_generation_mismatch) with one built correctly for Nougat from nemo's own WearOS dump. Key facts: (1) No Nougat branch exists in the upstream AsteroidOS/android_manifest repo — only a default (Lollipop/dory-era) branch and an Oreo branch (android-8.0.0_r36) exist there. (2) The correct manifest is MagneFire's own fork, github.com/MagneFire/android_manifest, branch nougat-mr1.8-release — this was NOT discoverable from any documentation and had to be retrieved from a prior session's raw chat transcript; ask MagneFire directly if starting this kind of effort on another device. (3) Per MagneFire: libhybris headers come from a separate, version-pinned shared package independent of any per-device tarball (see meta-narwhal/conf/machine/narwhal.conf for the pattern) — do NOT extract headers from the per-device build, that step in the old README-system-dir instructions is unnecessary. (4) Per MagneFire: the only components that actually need rebuilding from AOSP source for this kind of port are init and logd — NOT the full display HAL stack (hwcomposer/gralloc/memtrack), which can be carried from the dump or the existing bass-derived tarball's prebuilt binaries pending an ABI-compatibility check. (5) An early misreading of MagneFire's general libhybris-pinned-to-Oreo comment led to an incorrect plan to build the HAL stack from the Oreo manifest — MagneFire explicitly flagged this as wrong ('Do you actually have an oreo based dump??? ^ essential') when asked directly; there is no Oreo dump and Oreo was never the right source for nemo's actual device content. (6) A genuinely correct Nougat tarball was eventually built (hosted externally, never committed to git) and confirmed booting to the launcher on hardware with display, touch, BT, WiFi, and software reboot (broken on the Marshmallow base) all working — see nemo_current_hardware_status_2026_06_27.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo"
+      },
+      {
+        "topic": "nemo_psplash_double_buffering_fix",
+        "type": "porting_fix",
+        "summary": "On the Nougat-based nemo image, psplash stayed on screen after boot completed; user had to press the power button to reveal the (already-running) launcher. Root cause, found by comparing against narwhal (a working port using the same 400x220 animated-GIF psplash on similar MSM-family hardware): nemo's psplash bbappend was missing meta-asteroid's 0002-Disable-double-buffering.patch (forces fb->double_buffering=0; upstream description: 'fixes black screen on some platforms'). Secondary issue: nemo's bbappend only set SPLASH_IMAGES (affecting the compiled-in static fallback image) but never overrode the runtime animated GIF, which defaulted to a 280x154 image — visibly undersized on the 480px round display. Fix: add the double-buffering patch to SRC_URI:append:nemo and install the correct 400x220 GIF in do_install:append:nemo. CONFIRMED on hardware: psplash now transitions automatically to the launcher with no power-button press needed, and the splash GIF renders at the correct size.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo"
+      },
+      {
+        "topic": "nemo_nougat_init_property_contexts_blocker",
+        "type": "porting_open_issue",
+        "summary": "UNRESOLVED as of 2026-06-27. On the Nougat base, /system/bin/init (Android API 25) fails in ~52ms with 'Failed to initialize property area' because /property_contexts (and likely /service_contexts, /default.prop) are absent at rootfs root — these exist in nemo's WearOS boot.img ramdisk but were never carried into the AsteroidOS rootfs. Without a working property area, android-init.service exits immediately, ADSP never gets its boot trigger from init.rc, and the launcher precondition (which waits on a coldboot_done flag init.rc would otherwise touch) spins until a manual power-button press reveals an already-running launcher behind a stuck psplash. A first attempt to ship the three missing files plus remove a redundant 'service servicemanager' entry from init.rc (to avoid colliding with the separately-managed android-servicemanager.service) produced a TRUE BOOTLOOP on a cold flash — see bootloop_vs_stuck_boot_diagnostic_taxonomy for why this is a different and more serious failure category than the stuck-psplash symptom it was meant to fix, and why the root cause is still genuinely unknown rather than just 'untested'. Remaining candidates for the cold-boot failure, none yet eliminated: property-area init writing to a path/mounting a tmpfs the AsteroidOS rootfs does not permit; the 'write /sys/kernel/boot_adsp/boot 1' init.rc line executing for the first time on this base and panicking; or content in default.prop/service_contexts triggering an early abort. NEXT STEPS: isolate by testing property_contexts alone without the ADSP boot-trigger line, and vice versa, one variable at a time, with no other change bundled into the same flash cycle. ROOT CAUSE FOUND -- see nemo_mmap_rnd_bits_kernel_backport_confirmed. The bootloop was a missing kernel sysctl (mmap_rnd_bits), not first-stage processing, SELinux, or anything in init.rc. REMAINING, SEPARATE issues post-fix: (1) a servicemanager collision -- android-servicemanager.service registers the binder context manager first, then init.rc's class_start core tries to start a second servicemanager, which is rejected and retried every ~5s; fix is removing the redundant 'service servicemanager' block from init.rc since the systemd unit already owns this job. (2) psplash still requires two power-button presses to reach the launcher even though android-init now completes successfully -- under investigation, likely related to coldboot_done timing now that android-init actually reaches that point, separate from the original symptom this whole bootloop investigation started from.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo"
+      },
+      {
+        "topic": "nemo_mmap_rnd_bits_kernel_backport_confirmed",
+        "type": "porting_fix",
+        "summary": "ROOT CAUSE FOUND AND FIXED for the android-init bootloop documented in nemo_nougat_init_property_contexts_blocker. Confirmed via debug-ramdisk + chroot + kmsg-to-file capture (no UART needed): once property_contexts is present and --second-stage bypasses the OEM LG binary's first-stage path, init proceeds to a hardcoded entropy-adequacy check (security.cpp set_mmap_rnd_bits) before continuing boot. It opens /proc/sys/vm/mmap_rnd_bits, which does not exist on nemo's 3.10.40 kernel (the feature was never backported). The check fails, init logs 'Unable to set adequate mmap entropy value!' then 'Security failure; rebooting into recovery mode...', and calls security_failure() -> android_reboot('recovery') -- a clean software reboot, not a kernel panic, which is why pstore/ramoops was empty every time it was checked. Confirmed via direct comparison against sawfish (3.18.24 kernel, has mmap_rnd_bits=16, no bootloop) that this is purely a missing kernel feature -- same shape as the existing getrandom() backport (modern Android userspace assuming a kernel feature a 2014-era 3.10 tree lacks). FIX: backported HAVE_ARCH_MMAP_RND_BITS support (arch/Kconfig, arch/arm/Kconfig, arch/arm/mm/mmap.c, include/linux/mm.h, kernel/sysctl.c, mm/mmap.c) using sawfish's exact Kconfig bounds (MIN=8, MAX=16, default=8) as patch 0013. CONFIRMED on hardware: /proc/sys/vm/mmap_rnd_bits reads 16 post-boot (init wrote the kernel max successfully), android-init reaches running state with logd as a child, asteroid-launcher and asteroid-settings both run. This is the single root cause of the entire property_contexts bootloop saga -- not first-stage processing, not SELinux (never used on AsteroidOS at all, see note below), not class_start core, not the ADSP boot trigger, not service_contexts/default.prop content.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo",
+        "supersedes": "nemo_nougat_init_property_contexts_blocker (root cause now known; see that entry for remaining follow-on issues, which are separate and smaller)"
+      },
+      {
+        "topic": "asteroidos_never_uses_selinux",
+        "type": "porting_methodology",
+        "summary": "GENERAL project fact, not nemo-specific, worth not re-investigating on future devices. AsteroidOS has never used SELinux anywhere in the project. Confirmed reasoning: AsteroidOS replaces the entire Android framework layer (zygote, system_server, app sandboxing) with a real Linux userspace (systemd, real users, real filesystem permissions) and keeps only the bottom HAL/libhybris bridge layer. SELinux enforcement is tightly coupled to exactly the framework layer that doesn't exist here -- there was never anything for it to usefully enforce. Confirmed on nemo: SELinux is not compiled into the 3.10 kernel at all (/sys/fs/selinux absent), and this was correctly ruled out as a cause during the android-init bootloop investigation once verified directly rather than assumed from binary error strings alone.",
+        "domain": "porting",
+        "confidence": "confirmed"
+      },
+      {
+        "topic": "bootloop_vs_stuck_boot_diagnostic_taxonomy",
+        "type": "porting_methodology",
+        "summary": "GENERAL diagnostic distinction, confirmed via direct porter hardware experience and worth applying to any future boot-failure investigation on this hardware family. A TRUE BOOTLOOP means the device never offers ANY connectivity (no SSH, no ADB) before landing in WearOS recovery (the green-droid 'repair' screen) — this has never been observed to present even brief connectivity before looping on this hardware. A true bootloop is strong evidence of a very early failure, before the Linux userspace/networking stack is ever reached — consistent with e.g. an early Android init crash that triggers a bootloader-level retry/fallback. dmesg/journalctl are NOT reachable via SSH during a true bootloop; diagnosing one requires either serial console access or a persistent log-to-disk mechanism captured on a PRIOR successful boot before the regression was introduced. A STUCK BOOT, by contrast, means the device IS reachable over SSH/ADB but is visually parked (e.g. stuck on a splash image because a handoff signal never fired) — this is a late-stage, fully diagnosable-over-SSH failure with completely different likely causes (service ordering, missed signal, race condition) than a true bootloop. Do not conflate the two failure classes when reasoning about candidate root causes; they point in different directions and confusing them wastes investigation time.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "no_binaries_committed_to_git_policy",
+        "type": "project_policy",
+        "summary": "CONFIRMED project policy (raised by co-maintainers on nemo's WIP PRs): individual firmware blobs, HAL binaries, or other binary files must never be committed directly into meta-smartwatch device layers, regardless of how small or how clearly device-specific. The established pattern (already used by bass and other working devices, and the correct fix once recognized) is that ALL such content belongs inside the device's externally-hosted, checksum-pinned system-dir tarball — fetched once via SRC_URI, never duplicated as individual git-tracked files. If a recipe appears to need an individual committed binary that the tarball doesn't already provide, treat that as a signal the tarball assembly process itself has a gap, not as a reason to commit the binary as a workaround. On nemo, every previously-committed scaffolding binary (WiFi firmware, ADSP firmware, sensors.msm8226.so, BT firmware) turned out to be removable once verified byte-identical to content the correctly-built tarball already shipped.",
+        "domain": "porting",
+        "confidence": "confirmed"
+      },
+      {
+        "topic": "nemo_current_hardware_status_2026_06_27",
+        "type": "porting_status_snapshot",
+        "summary": "Status as of branch nemo-port-clean, built fresh from upstream master (superseding all earlier per-subsystem status fields in this file — treat any bt_status/wifi_status/sensor_status timestamped field elsewhere as historical context only, not current state). CONFIRMED WORKING ON HARDWARE: boot (auto to launcher), 480x480 round display rendering correctly, touchscreen, Bluetooth (pairs and connects to Gadgetbridge), WiFi (associates), software reboot (this did NOT work on the old Marshmallow base — root cause of the improvement not yet explained, worth investigating). CONFIRMED NOT WORKING: sensors (sensorfwd reports no sensors found despite every individually-checkable file being correct — see nemo_android_base_generation_mismatch), vibration (CONFIG_INPUT_FF_MEMLESS not set in defconfig), audio (no ALSA cards detected). PARTIALLY WORKING / OPEN: BT pairing requires manual PIN entry, no auto-trust; AoD/LPM display brightness pulses every ~3s instead of a clean dim-and-hold; psplash-to-launcher handoff fixed (see nemo_psplash_double_buffering_fix) but android-init/property_contexts work that would also fix the underlying coldboot_done signal is blocked (see nemo_nougat_init_property_contexts_blocker). Also still open: connman does not auto-reconnect to a saved WiFi network after reboot (possibly not nemo-specific — same behavior reported on rubyfish); a full project-wide 'grep -iRs bass meta-nemo' sweep for remaining unexplained residue has not been done exhaustively.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "device": "nemo"
+      },
+      {
+        "topic": "nemo_gps_wcnss_opportunity",
+        "type": "porting_lead",
+        "summary": "Unstarted but promising lead for nemo. Real GPS hardware confirmed present via a stock reference device's dumpsys location output: a genuine 'gps Internal State' section with real engine capability flags (mFixInterval=1000, mEngineCapabilities=0x37 = SCHEDULING|MSB|MSA|ON_DEMAND_TIME|GEOFENCING), not a software placeholder. nemo's real kernel DTS (msm8926-nemo.dtsi) references WCNSS, the Qualcomm combo WLAN/BT/GPS subsystem, consistent with GNSS hardware presence. Completely unstarted on the AsteroidOS side as of this entry — no DTS/HAL investigation done yet, just confirmed as a real, worthwhile opportunity separate from the resolved BT thread. Given the Android base generation mismatch finding, this is likely best attempted only after the Nougat base is fully stable, since GPS HAL content will also need sourcing from the correct (Nougat) dump.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device-stock-only",
+        "device": "nemo"
+      },
+      {
+        "topic": "nemo_libhybris_gralloc_alloc_device_t_offset_mismatch",
+        "type": "porting_lead",
+        "summary": "INFERRED from disassembly, NOT hardware-tested — do not treat this with the same confidence as a confirmed fix. The Nougat CAF build of gralloc.msm8226.so reorders the alloc_device_t function table vs standard AOSP layout: a Qualcomm extension function (gralloc_alloc_size, 8-arg, transparent pass-through to alloc_impl) sits at offset 64 (the slot AOSP's alloc_device_t expects to be the real alloc()), and the actual 7-arg gralloc_alloc lands at offset 68 instead. libhybris reads ->alloc at offset 64 expecting the real allocator and instead gets the wrong function; the 7-arg version's extra stack frame corrupts the register libhybris expected to carry stride_ptr, producing a SIGSEGV writing the computed stride through a garbage pointer. CONFIRMED NOT YET TRIGGERED ON CURRENT HARDWARE: alloc_impl takes a separate framebuffer-mapping path for GRALLOC_USAGE_HW_COMPOSER allocations that never reaches the buggy str.w instruction, so display rendering is unaffected. WOULD LIKELY TRIGGER on any future code path calling gralloc_alloc for non-framebuffer memory (camera, sensor visualization, EGL offscreen/pbuffer). Fix (drafted, compiled successfully, never flashed/tested): patch libhybris's hybris/gralloc/gralloc.c to read the function pointer explicitly from offset 64 of alloc_device_t with an 8-arg typedef, rather than trusting the struct's named ->alloc field, and call it with a trailing 0 size argument. Must be committed as a proper bbappend patch file in meta-nemo/recipes-core/libhybris/, not a build-tree edit — the original draft from this finding was lost exactly that way when a branch got superseded. Before trusting the exact offset numbers here, re-verify against the actual binary (nm -D --defined-only gralloc.msm8226.so, readelf -d) rather than this description alone.",
+        "domain": "porting",
+        "confidence": "inferred-from-disassembly-not-hardware-tested",
+        "device": "nemo"
+      },
+      {
+        "topic": "llm_assisted_porting_collaboration_patterns",
+        "type": "collaboration_methodology",
+        "device": null,
+        "status": "living document, derived from direct multi-session nemo porting experience; cross-referenced against a co-maintainer-reported failure mode on aurora's usb-moded work (that specific example is a reported observation from the maintainer, not independently verified in a nemo session)",
+        "summary": "The unit of trust in LLM-assisted porting work is a single, checkable decision, not a finished artifact. A wall of LLM-generated prose describing a whole subsystem is not documentation -- it's a compression artifact of many small decisions that were never individually validated. If the reasoning trail wasn't captured AS EACH decision was made, reconstructing it afterward produces confident-sounding narrative that nobody, including the person who generated it, can actually audit.",
+        "observed_failure_mode": {
+          "description": "A large, wall-of-text comment block or inline documentation blob generated by an LLM in one shot, describing multiple decisions/fixes/rationale at once, appended to a file after the work is 'done'.",
+          "why_it_fails": "The reviewer (human or another LLM) cannot tell which sentences reflect a real, tested, checkable fact and which are plausible-sounding filler generated to make the passage read as complete and authoritative. Review effort scales with text volume, not decision complexity, so reviewers either skip it or rubber-stamp it. Both outcomes defeat the purpose of documentation.",
+          "reported_example_not_independently_verified": "Co-maintainer report (not verified firsthand in a nemo session): meta-aurora's usb-moded bbappend accumulated a large inline documentation block and a confusing install script structure across LLM-assisted sessions. A co-maintainer approaching the file cold to fix an unrelated bug found it unreviewable, not because any individual claim was necessarily wrong, but because there was no way to tell which parts mattered without re-deriving the whole history.",
+          "root_cause": "The reasoning was generated as a summary AFTER a block of work was completed, rather than being captured incrementally as each individual decision was made and verified. Summarization at that scale is inherently lossy and tends to smooth over genuine uncertainty into false confidence."
+        },
+        "prescribed_workflow": {
+          "one_decision_per_cycle": "Structure LLM-assisted work as: propose ONE change -> test it -> observe the actual result -> record the result precisely -> decide the next single step based on that result. Never let the LLM batch multiple untested decisions into one commit or one documentation pass.",
+          "decision_log_not_narrative_comment": "Capture reasoning in a dated, append-only investigation log (e.g. .investigation-logs/) at the TIME each decision is made, not as a retrospective comment written into the final code/config file afterward. The final artifact (code, DTS, recipe, commit message) should contain only the CONCLUSION and enough context to act on it -- the full reasoning trail lives in the log, referenced if needed, not inlined wholesale.",
+          "every_claim_traceable": "A comment or commit message claim should be traceable to a specific, checkable moment: a command that was run, an output that was observed, a test that passed or failed. If a claim can't point to 'this is the specific evidence that confirmed it,' treat it as decoration, not fact, and either verify it or remove it before it ships.",
+          "confirmed_vs_inferred_vs_recalled": "Every finding should be explicitly labeled by its epistemic status: CONFIRMED (directly observed via a command/test run in this session), INFERRED (reasoned from confirmed facts but not independently verified), or RECALLED (general/training knowledge, not verified against this specific device/session). This labeling should survive into final commit messages and comments where relevant, not just internal scratch notes.",
+          "review_load_proportional_to_decision_size": "A reviewer should be able to tell, at a glance, which few sentences in a block of documentation represent a real decision worth scrutinizing, versus which are elaboration or restating the obvious. If a human reviewer's honest reaction to a documentation block is 'this is a wall of text, I'll just approve it,' the documentation has failed at its actual job regardless of accuracy.",
+          "timeless_final_comments": "Code/config comments describing a fix should describe the CURRENT correct state and the reason it's correct, written as if for someone with no session history. They should NOT narrate the iterative journey used to arrive there ('we tried X, then Y, then realized Z') -- that narrative belongs in the investigation log, not the shipped comment. A future reader should never need to know how many attempts something took."
+        },
+        "why_this_matters_for_future_ports": "This pattern was reported by a co-maintainer as eroding trust in LLM-assisted contributions (reviewing aurora's usb-moded work: 'a lot of dubiously helpful documentation... just a wall of text'). The nemo port's own investigation-log-per-decision approach (used throughout the sensors, modem_region, and cont-splash/reboot-hang threads, see e.g. bootloop_vs_stuck_boot_diagnostic_taxonomy and the reboot-hang investigation referenced in the nemo Nougat port handover) is the working counter-example: every non-trivial finding was captured as its own dated, scoped, confidence-labeled entry at the time it was made, which kept both the human maintainer and the LLM assistant honest about what was actually confirmed versus assumed. This allowed course-correction that would have been much harder to catch in a single retrospective summary -- concretely, an incorrect 'benign, resolved' framing of nemo's reboot-hang issue was caught and reversed twice, only possible because each framing was written down and dated as it was believed at the time, not smoothed into a single final narrative after the fact.",
+        "domain": "collaboration_methodology",
+        "confidence": "confirmed"
+      },
+      {
+        "topic": "nemo_clone_inheritance_audit_pattern",
+        "type": "porting_methodology",
+        "device": "nemo (pattern applies to any clone-from-donor port)",
+        "status": "confirmed across three independent instances in one week (2026-07), each hardware-verified on nemo",
+        "summary": "When a port is created by cloning a donor device's layer (nemo was cloned from meta-bass), every donor-specific artifact silently becomes an unexamined assumption. Three independent nemo blockers this week all reduced to unaudited bass inheritance, and none were discovered by reading the diff -- each needed its symptom traced to first causes: (1) kernel patches 0004/0011 (bluesleep wiring): bass's BT chip needed them, nemo's nitrous driver has a native msm_hs_set_wake_peer wake path -- carrying them was harmless but pointless; dropped after GPIO-level hardware verification. (2) img_info boot addresses: bass's ramdisk/tags offsets placed nemo's boot image inside nemo's own modem_region, making the modem unloadable for the port's entire history -- the real fix was reading nemo's actual factory boot.img header instead of inheriting the donor's. (3) patch 0005 (timed_output->ff_memless vibrator conversion): the cleanest specimen of the three, because the donor's workaround ACTIVELY BLOCKED the fleet-standard solution -- 0005 removed the stock timed_output interface that ngfd-plugin-droid-vibrator (the pattern used by beluga/lenok/catfish/koi/anthias) needed, while the ff_memless path it fed required a kconfig that regressed touch input on nemo. Dropping the donor patch and adopting the fleet pattern fixed haptics in one build.",
+        "practical_rule": "For any cloned port, budget an explicit inheritance audit per subsystem before debugging the subsystem's symptoms: ask 'did the donor need this, and does THIS device?' for every donor-specific patch, config value and address. The donor's workarounds are not neutral baggage -- they can be the direct cause of the symptom, and worse, they can block the standard solution while appearing to be part of it. Also check the inverse: things the donor's files DELETED from stock (nemo's init.rc sensors stanza, the timed_output chown) may be exactly what this device still needs.",
+        "cross_reference": "Full evidence: meta-smartwatch/.investigation-logs/20260703_034500_postmodem_crash_chain_and_sensors.txt and PR #317 commit messages (commits d4012d97, f09f84bb, 776f5564)."
+      },
+      {
+        "topic": "android_path_convention_audit_doctrine",
+        "type": "porting_doctrine",
+        "device": "pattern confirmed on nemo across three independent subsystems; applies to every hybris-based port",
+        "status": "promoted to named doctrine 2026-07-03 after third confirmed specimen, each hardware-verified",
+        "summary": "Android userspace blobs hardcode absolute paths that only resolve through STOCK Android's rootfs symlink conventions (/etc -> /system/etc, /dev/block/bootdevice/by-name populated by ueventd, ueventd-applied device-node permissions). An AsteroidOS rootfs satisfies none of these by default, and the resulting failures are silent and subsystem-specific rather than obvious crashes. Three confirmed nemo specimens: (1) irsc_util reads /etc/sec_config -> invoke with /system/etc/sec_config explicitly; (2) rmt_storage opens /dev/block/bootdevice/by-name/<part> -> static tmpfiles.d symlinks (udev's coldplug loses the boot-time race); (3) the audio HAL's acdbloader reads /etc/acdbdata and pushes through /dev/msm_audio_cal (0600 root on a udev rootfs vs stock ueventd's 0660 system:audio) -> loader fails init and audio renders gain-staged silence with every codec widget On.",
+        "practical_rule": "Standard porting step for every Android HAL blob the port actually exercises: strings(1) the blob and its libraries for absolute paths (grep '^/(etc|dev|persist|data|system)'), then check each against what the AsteroidOS rootfs actually resolves vs what stock's symlinks+ueventd would have provided. Fix with tmpfiles.d symlinks/perms or explicit arguments. Check stock's ueventd.rc for device-node ownership the blob expects. CAUTION -- bridging a path gap can UNBLOCK dormant behavior with its own consequences: completing nemo's acdb chain made the loader push Qualcomm MTP reference calibration into the ADSP, which reset the SoC and bootlooped the device, while audio worked fine on the DSP's default topology with the gap left in place. Audit first, bridge deliberately, test one path at a time.",
+        "cross_reference": "meta-smartwatch/.investigation-logs/20260703_034500_postmodem_crash_chain_and_sensors.txt (sound arc section); commits d4012d97 (by-name), 890b733f (audio, incl. the acdb warning)."
+      },
+      {
+        "topic": "usb_moded_gadget_pids_and_modes",
+        "type": "porting_debugging",
+        "summary": "Extends adb_ssh_mutual_exclusion with host-side identification (confirmed 2026-07 on the docking-bay fleet): the USB idProduct read from sysfs identifies a watch's usb-moded mode WITHOUT adb. 18d1:d001 = the adb/fastboot gadget (AsteroidOS booted in adb mode AND WearOS adb AND fastboot all use it). 18d1:0A03 = usb-moded adb_mode ini. 18d1:0A02 = developer_mode (SSH/RNDIS; host gets an enp*u* interface, watch reachable at root@192.168.2.15). mtp_mode and charging_only also exist ('usb_moded_util -m' lists supported modes; '-s <mode>' switches live, '-c <mode>' sets the config default). A watch in mtp/charging mode exposes NEITHER adb NOR ssh — the host cannot reach it at all; the mode must be changed on the watch. Switching modes re-enumerates the gadget (any live SSH/adb session drops). AsteroidOS adb is AUTH-LESS — no RSA authorization prompt, unlike WearOS/Android.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device (multiple watches, 2026-07-10..12)"
+      },
+      {
+        "topic": "proc_uptime_is_reboot_ground_truth",
+        "type": "porting_debugging",
+        "summary": "To verify a watch actually halted/rebooted, read /proc/uptime (first field, seconds) over adb — NOT the `uptime` command. Busybox uptime printed 'up 109 days' on a TicWatch C2+ whose /proc/uptime read a sane 319s at the same moment. Low /proc/uptime after re-power = genuine cold boot (halt was real); high/continuous = the watch never halted and ran on battery through the power-off attempt. Confirmed pair on skipjack 2026-07-12: delivered `adb shell poweroff` + immediate VBUS cut -> re-power -> time-to-adb 37s and /proc/uptime 21.7s (real halt); undelivered poweroff (watch not on adb) -> watch kept running invisibly on battery.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "watch_battery_running_invisible_state",
+        "type": "porting_debugging",
+        "summary": "A booted watch whose USB port loses VBUS keeps RUNNING ON BATTERY while disappearing from adb and sysfs entirely — from the host it is indistinguishable from a powered-off watch. Any host-side flow that cuts port power without first delivering a graceful shutdown leaves watches silently draining (found live 2026-07-12: a watch was 'returned to rest' by a workbench flow that cut power without adb poweroff — it ran on battery unnoticed). When diagnosing 'watch should be off but isn't' reports, check delivery evidence (adb rc at shutdown time) and /proc/uptime after re-power, and remember the invisible-running state as the default suspect.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device"
+      },
+      {
+        "topic": "mt6630_le_peripheral_broken",
+        "type": "porting_debugging",
+        "summary": "DEFINITIVE (pike + mooneye, 2026-07-12): the MediaTek MT6630 combo chip's LE-PERIPHERAL data-channel path is broken at the chip/firmware level and is NOT host-fixable. Symptom: an incoming LE connection establishes (CONNECT_IND accepted) then dies at exactly 5.0s link-supervision timeout with ZERO ACL data-channel RX at the peripheral; from the CENTRAL side, HCI 0x3e 'Connection Failed to be Established' (the chip's per-event slave response is auto-generated by the LL, so 0x3e proves the chip LL isn't even auto-responding = not receiving on data channels; adv-channel RX of CONNECT_IND is fine). Chip CLAIMS LE-slave capability (LE Read Supported States byte0=0xFF, bit7 Slave-Role set) yet fails; LE features = Encryption only (bare 4.0); LE Read Buffer Size = 0 (shares BR/EDR buffers, handled correctly by bluez). RULED OUT exhaustively: co-clock/32kHz sleep accuracy, STP-PSM/transport, ALL hci_stp vendor init incl. commented-out cmds, real per-device NVRAM radio/sleep/tx_pwr calibration, coex 0xFC22, AND ControllerMode le vs dual (dual built+flashed via empty-main.conf bbappend, confirmed active, fails identically). CRITICAL: beluga/hoki's dual-mode fix is QUALCOMM (MSM8909W) and does NOT transfer to MediaTek. Stock Wear OS on the same chip avoids LE entirely and runs CLASSIC BR/EDR RFCOMM (rooted-phone HCI snoop, authoritative). DIRECTIONS: (A) run AsteroidOS sync over CLASSIC BR/EDR like stock — a real architectural change to watch bluez/ceres + Gadgetbridge, not a config tweak; (B) accept MT6630 (pike/mooneye) as unsupportable over AsteroidOS LE-GATT. DECISIVE MISSING DATUM / PARKED EXPERIMENT (the pivot test, not yet run): has anyone EVER seen a working MT6630/MT6628 LE-peripheral connection on ANY OS/firmware? Concretely — run a GATT-server app on stock mooneye's own bluedroid stack and see if the CHIP does LE peripheral under its native stack; if yes -> a Linux host/init difference remains (vendor-lib RE worth it); if no -> chip path truly dead, classic is the only answer. No public reference of a working MT6630 LE-peripheral connection found. Guru resource: XDA 'MT6620/MT6628/MT6630 hidden capabilities'.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device (exhaustive, multi-session)",
+        "contributor": "moWerk + the pike/mooneye BT session"
+      },
+      {
+        "topic": "mt6630_combo_bt_bringup",
+        "type": "porting_recipe",
+        "summary": "Reusable recipe to bring a MediaTek combo chip (MT6630-class, WiFi/BT/GPS/FM over WMT/STP) from no-hci0 to a working modern BLE stack on an AsteroidOS 3.10-kernel libhybris watch (built + proven on pike; mooneye is the reference). Root cause of 'BT never worked': kernel had `# CONFIG_BT is not set` + no HCI_STP bridge, so the combo BT only exposed raw /dev/stpbt with no hci0. FIX (three parts): (1) Add the HCI_STP backport (drivers/bluetooth/{hci_stp.c,hci_stp.h,bt_conf.h} + Kconfig BT_HCISTP depends-on !MTK_COMBO_BT_HCI + Makefile) AND the mainline-4.1 Bluetooth-subsystem backport, in that pairing — the 4.1 core uses the 2-arg hci_recv_frame(hdev, skb) and 2-arg hdev->send. Best template = meta-mtk6580 (harmony) which applies 0008 (4.1 subsystem) THEN 0009 (HCI_STP paired with it). The key bring-up is swapping mtk_wcn_stpbt_drv_init() -> mtk_hci_init() in the combo driver's bluetooth_drv_init.c (raw stpbt char dev -> real hci0). (2) Add CONFIG_BT block to defconfig (BT=y, RFCOMM/RFCOMM_TTY/BNEP/HCISTP/HCIUART/HCIUART_H4/HIDP=y; leave RFKILL and MTK_BTIF off). (3) No init.rc/userspace change — bluetoothd is in the common image, BT comes up via kernel hci0 on the same WMT path GPS uses (GPS working proves the transport is healthy). PER-DEVICE ADAPTATIONS seen on pike: older drivers/misc/mediatek/combo/ tree (not connectivity/) so include paths + the bring-up edit differ; do NOT define MTK_WCN_WMT_STP_EXP_SYMBOL_ABSTRACT (plain symbols must stay visible) nor CONFIG_MTK_WCN_ARM64 (32-bit). If the target kernel's in-tree BlueZ core is pre-3.13 (1-arg API) you must reconcile with the 2-arg hci_stp — prefer basing on mtk6580's already-paired 0008+0009 over hand-downgrading. Build kernel only + flash boot (keeps rootfs). NOTE: this gets you a working hci0/LE stack; whether LE-peripheral CONNECTIONS hold is a separate chip question — see mt6630_le_peripheral_broken.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device (pike)",
+        "contributor": "moWerk + the pike/mooneye BT session"
+      },
+      {
+        "topic": "bt_re_methodology_notes",
+        "type": "porting_methodology",
+        "summary": "Bluetooth reverse-engineering / bring-up methodology confirmed on the MT6630 work: (1) The AUTHORITATIVE view of what a stock watch's BT actually does is an HCI snoop from the ROOTED COMPANION PHONE (central side) — nothing BT hides below the phone's HCI (settles 'maybe the app hides BLE' doubts). Magisk-root the phone, capture btsnoop_hci.log, decode with btmon -r. (2) On the WATCH side, `btmon -w` gave EMPTY/header-only captures on both pike and the second laptop builder — use the bluetoothd debug journal instead (SIGUSR2 to pidof bluetoothd) which reliably shows the connection flow. (3) A mainlined reference device (e.g. rinato, Broadcom over hci_uart + common bluez main.conf, LE pairing works) proves the AsteroidOS userspace (bluez/sync/agent) is correct, isolating a failure to the chip/driver path. (4) Use a co-located central (Gadgetbridge) rather than headless watch advertising, which can be unreliable. (5) Watches de-enumerate USB when idle/dozing; keep them awake or expect replugs.",
+        "domain": "porting",
+        "confidence": "confirmed-on-device",
+        "contributor": "moWerk + the pike/mooneye BT session"
+      },
+      {
+        "topic": "beluga_belugaxl_stock_rom_restore",
+        "date": "2026-08-02",
+        "description": "beluga and belugaxl are OPPO msm8909w watches that SHARE ONE STOCK SYSTEM IMAGE carrying both identities. Confirmed by reading both of moWerk's full-disk dumps: each contains ro.build.fingerprint for BOTH OPPO/beluga/beluga (OW19W6EU) and OPPO/belugaxl/beluga (OW19W8EU), with ro.product.device=beluga and ro.build.description=beluga-user in both. This mirrors the AsteroidOS-side shared-image variant rule moWerk already recorded.",
+        "partition_layout": "IDENTICAL between the two variants: 40 partitions, same names, same LBAs, same sizes, same 14,942,208-sector (7.65 GB) eMMC. Fixed region runs to LBA 6127616; userdata is last and grows to fill (4303.98 MiB on these units). So a GPT comparison CANNOT tell beluga from belugaxl — it is a useful first gate for genuinely different devices only.",
+        "variant_selector": "The factory package ships oppo19906.bin and oppo19908.bin with Projectconfig.xml declaring both projects, and separate ChainedTableOfDigests_19906_* / _19908_* signed digest tables. rawprogram2.xml writes CDT from filename 'oppo' on a SECOND LUN. INFERRED: the CDT holds the project ID that selects the presented variant, LUN2 is an eMMC boot partition, and therefore a dd of mmcblk0 (LUN0) never captures it — so restoring a LUN0 dump cannot flip a watch's variant identity either way. Not verified against hardware.",
+        "can_the_two_be_mixed": "Firmware-class partitions: likely YES, since it is literally the same system image and the selector lives outside an mmcblk0 dump. Per-device state (persist, oppodycnvbk, oppostanvbk, modemst1/2) must NEVER cross between units — that rule holds between two identical belugas too, not just across variants. MagneWater's own caution ('I don't think it's compatible with other models') was prudent but, for these two, stricter than the evidence requires.",
+        "factory_package": "OW19W8EU_11_A.51_211203_d784fa8b_MCU_2105100104 is a full Qualcomm QFIL/EDL package, not a fastboot set: prog_emmc_firehose_8909w_ddr.mbn plus a SAHARA block in Setting.xml, so it can be driven over 9008 and revive a watch whose bootloader is gone — which fastboot cannot. rawprogram0.xml (42 entries: 40 partitions + PrimaryGPT/BackupGPT) is the authoritative partition manifest. Setting.xml declares TotalSectors=30777344 (~15.76 GB), i.e. it was authored against a larger-eMMC variant; because GrowLastPartToFillDisk=true and userdata is last, the whole difference lands in userdata and the layouts stay compatible.",
+        "community_recipe": "MagneWater (reddit, ~2023; very likely MagneFire) published: fastboot flash system/vendor/userdata/recovery/cache/boot. That is 6 of 40 partitions and the selection is careful — it never touches the bootloader chain, modem, persist, the NV backups or the GPT, and it flashes the factory's EMPTY userdata.img. xuv confirmed it still worked 2026-06 and used it to revert a watch to WearOS; the restore took about 20 minutes.",
+        "why_moWerks_own_restores_always_failed": "moWerk had never managed to flash a beluga back: indefinite WearOS spinning balls, waited overnight on several attempts, and assumed his dumps were bad. THE DUMPS ARE FINE — system reads as a pristine ext4 (state=CLEAN, mount_count=0, build-time timestamp) and userdata is a valid f2fs whose block_count (0x10CFFB x 4 KiB) matches the GPT partition exactly. The failure is the RESTORE recipe: he was writing back a populated userdata (and the erase-class partitions) instead of an empty one. See platform_and_build stock_rom_dump_and_restore THE_EMPTY_USERDATA_RULE.",
+        "confidence": "GPT layouts, fingerprints, filesystem states, the factory manifest and the empty-vs-populated userdata comparison are all CONFIRMED by reading the files on disk 2026-08-02. The encryption mechanism, the CDT's role and the LUN2 reasoning are INFERRED and untested on hardware.",
+        "attribution": "Analysis by Claude under moWerk's direction. Recipe: MagneWater/MagneFire. Duration datum: xuv. Dumps: moWerk.",
+        "PROVEN_RECIPE": {
+          "status": "CONFIRMED WORKING on beluga 22979c8c, 2026-08-03, by Claude under moWerk's direction using asteroid-docking-bay's stockrom module. moWerk had never managed a beluga restore before this; several previous attempts ended in indefinite spinning balls.",
+          "steps": [
+            "Back up the watch's OWN per-device partitions first (persist, oppodycnvbk, oppostanvbk, modemst1/2, fsg, sec, devinfo) — ~60 MB over `adb exec-out dd`, cheap insurance for the only data that cannot be replaced.",
+            "Gate 1: read the watch's live GPT (adb exec-out dd if=/dev/block/mmcblk0 bs=512 count=64) and require an exact name+LBA match against the dump for every partition except userdata.",
+            "Gate 2: grep ro.product.device out of the dump's system partition and require the watch's device name to be among those listed (the shared image names both beluga and belugaxl).",
+            "Carve boot, system, vendor, recovery, cache from the dump by MiB-aligned offsets taken from its own GPT.",
+            "fastboot flash each of those five, then flash the FACTORY EMPTY userdata.img (307 KB sparse f2fs from the OW19W8EU package).",
+            "fastboot reboot."
+          ],
+          "deliberately_not_touched": "The whole bootloader chain (sbl1, aboot, rpm, tz, cmnlib, keymaster) — so a failure can never cost fastboot — and every per-device partition.",
+          "measurements": {
+            "max_download_size": "0xfa00000 (250 MB), so fastboot auto-sparses system into 6 chunks",
+            "write_times": "system 341 s, vendor 246 s, cache 29 s, recovery 9 s, boot 1.2 s, userdata 0.4 s; whole flash ~16 min",
+            "boot": "rebooted 00:37:43, enumerated as OPPO Watch at 00:40:32 (~3 min), restore visually confirmed by moWerk shortly after — consistent with xuv's ~20 minute figure"
+          },
+          "host_side_success_signal": "A restored watch enumerates as USB 22d9:2764, manufacturer 'oppo', product 'OPPO Watch', with the watch serial. NOTE this proves the stock system BOOTED, not that setup completed — a watch stuck on the spinner also runs an Android userspace and enumerates identically. The screen remains the only proof of completion.",
+          "implementation": "asteroid_docking_bay/stockrom.py (commit 1589692): GPT parsing, the four partition classes, both gates, and a plan builder that structurally cannot emit a per-device flash or a non-empty userdata."
+        }
+      },
+      {
+        "topic": "nemo_stock_rom_restore",
+        "date": "2026-08-03",
+        "device": "nemo = LG Watch Urbane 2nd Edition, LG W200, msm8909w. Stock Wear OS (Android 7.1.1 / SDK 25). 34 partitions, 7634944 sectors = 3.91 GB eMMC. No `vendor` partition.",
+        "CANON_SEQUENCE_moWerks": {
+          "_note": "moWerk's own procedure, used successfully over several years. Recorded verbatim as canon. A verification run was executed 2026-08-03 15:51 - see verification_status.",
+          "steps": [
+            "fastboot erase userdata",
+            "fastboot flash system  <system.img>",
+            "fastboot flash boot    <boot.img>",
+            "fastboot continue"
+          ],
+          "then": "The watch boots into the Wear OS reinstall sequence (four balls spinning in place) and completes after a while. moWerk has never timed it; xuv measured ~20 min for the equivalent on beluga."
+        },
+        "DO_NOT_SUBSTITUTE_THESE_STEPS": {
+          "erase_userdata_NOT_dash_w": "`fastboot erase userdata` leaves the partition blank so Android formats it itself on first boot. `fastboot -w` CREATES a filesystem (observed making ext4 on nemo) and erases cache as well. These are different operations, not equivalents. Claude substituted -w into three attempts on 2026-08-03 without knowing it deviated from the working path; those attempts are therefore inconclusive, not negative results.",
+          "continue_NOT_reboot": "The canon ends with `fastboot continue`, resuming the boot already in progress, not `fastboot reboot`. Untested whether it matters - do not find out during a restore.",
+          "no_bootloader_chain": "moWerk: aboot was never necessary in any successful restore. Do not flash the bootloader chain; it is the only write that can end recoverability, since aboot IS fastboot."
+        },
+        "what_failed_2026_08_03": [
+          "Stock boot alone, userdata untouched: 35 min, watch never brought up a USB gadget at all. CLEAN NEGATIVE - boot alone is not sufficient.",
+          "Stock boot + `fastboot -w`: 44 min, no USB. INCONCLUSIVE - used -w rather than erase userdata.",
+          "Stock boot + -w + erase metadata/keystore: 46 min, no USB. INCONCLUSIVE - same substitution, plus erases that are not part of the canon.",
+          "erase userdata + flash boot + continue (canon MINUS system): 99 min, no USB. Suggests `system` is required, but carried the erased metadata/keystore from the previous attempt, so not perfectly clean either.",
+          "moWerk's FULL canon (erase userdata + flash system + flash boot + continue): failed, on a watch whose metadata/keystore had been erased earlier the same day. Not a fault in the canon - a state it cannot repair."
+        ],
+        "misc_cannot_be_erased": "`fastboot erase misc` is refused by this bootloader: 'not support to erase this partition'. metadata and keystore erase fine. If misc ever needs clearing, flash it instead (a zero-filled image, or misc.img from a dump).",
+        "source_of_the_images": "<hosttools-checkout>/original-nemo.tar.zst - beroset hosttools format: a DIRECTORY of 34 per-partition .img files, not a full-disk image. Its boot.img is genuinely STOCK (cmdline has buildvariant=user, and lacks the selinux=0 SYSTEMD_CGROUP_ENABLE that marks an AsteroidOS boot), so the archive predates the permanent AsteroidOS install.",
+        "verification_status": "RESOLVED 2026-08-03. The watch is back on Wear OS - but NOT via the canon. Attempt 5 ran moWerk's full canon (erase userdata + flash system + flash boot + continue) and FAILED. What worked was attempt 6: restoring the complete coherent stock snapshot from this watch's own dump.",
+        "attribution": "Procedure: moWerk, from years of practice. Failure matrix and analysis: Claude, under his direction, 2026-08-03.",
+        "RECOVERY_WHEN_THE_CANON_FAILS": {
+          "what_worked": "Flash system + boot + userdata + metadata + keystore + cache, ALL from one coherent stock dump of the SAME watch, then `fastboot continue`. userdata took 996 s for 2.9 GB. No bootloader chain.",
+          "why_the_canon_failed_here": "Almost certainly self-inflicted: Claude erased `metadata` and `keystore` in an earlier attempt, and the canon does not restore them. INFERRED, not isolated - the full-snapshot restore also replaced userdata, so the two explanations are not fully separated.",
+          "the_boundary_this_establishes": "The canon works on an otherwise-untouched watch. It CANNOT recover one whose key partitions (metadata/keystore) have been erased - nothing in it rewrites them. When a watch is in an unknown or meddled-with state, stop iterating and restore the whole coherent snapshot instead; every further experiment on an unknown baseline is uninterpretable.",
+          "misc_is_untouchable_on_nemo": "This bootloader refuses BOTH `fastboot erase misc` ('not support to erase this partition') AND `fastboot flash misc`. misc was therefore the one partition never returned to its stock content - and the watch booted anyway, so on this device misc is not part of the restore."
+        },
+        "dump_provenance_lesson": "The archive's file mtime said 2026-07-16 and its members 2026-06-17, which sent us chasing a wrong provenance for several exchanges. Both dates were from a COPY made while replaying the port; the dump itself was taken years earlier, before AsteroidOS was ever installed on this watch. Content settled it where metadata could not: misc.img carries the serial <serial>, and userdata is full of com.google.android/dalvik-cache with zero asteroid strings. A filesystem timestamp is not a dump date - which is exactly why a dump manifest must record when the dump was TAKEN."
+      }
+    ]
+  }
+}
