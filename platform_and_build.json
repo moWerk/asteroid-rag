@@ -906,6 +906,40 @@
    "why_the_old_answer_was_no": "/dev/fb0 holds only the stale boot splash because lipstick composites through hwcomposer, fbgrab and fbcat are not installed, and the SESSION bus carries no screenshot interface. A search that looks only there concludes, wrongly, that no capture exists.",
    "still_impossible": "Touch cannot be injected: the image ships no input binary, so gestures, drags and anything needing a finger still need a person.",
    "source": "Confirmed 2026-11-13 on a nemo, used to verify a 180 degree UI rotation by picture."
+  },
+  "aod_brightness_is_an_als_profile": {
+   "summary": "The brightness of the always-on face is not a device setting and not hardcoded in a device layer. It comes out of mce's LPM ambient light profile, which is why one port glares and another cannot be read.",
+   "the_single_write": "mce sets the low power mode level in exactly one place, mdy_brightness_set_lpm_level() in modules/display.c, which assigns mdy_brightness_level_display_lpm and is reached only from mdy_datapipe_lpm_brightness_cb(). That variable starts at 1.",
+   "the_two_outcomes": "meta-asteroid patch 0004 guards that callback with ambient_light_level < 0. Where the sensor reports, the LPM profile in als-defaults.ini decides and tops out at 28 percent of the panel range, so a bright panel glares. Where the sensor never reports, the level is never written and stays at 1, so the face cannot be read. Both are the same code.",
+   "measured": "nemo 70 of 255 at the 28 percent profile top; rubyfish 42 of 255, because it ships its own 20als-defaults.ini. Six machines ship such an override (dory, rubyfish, smelt, sturgeon, swift, tetra) and catfish ships a 10mce.ini; beluga and hoki ship neither. With the setting in place and the stock 1..28 profile, a watch whose als never reports takes the ceiling itself: nemo 5,10,20,40,80 gave 11,24,50,101,204. A watch whose als does report keeps its curve and has it rescaled: beluga 5,10,20,40 gave 9,16,34,68 with the unset case at 47, so the register is linear in the setting and stock sits near a slider value of 28.",
+   "percent_to_hardware": "mce_xlat_int(1,100, 1,max, x), an affine map, not a plain percentage. 28 percent of a 255 step panel is 70, not 71. Predict a test value with it or a correct patch will look off by one.",
+   "the_asteroidos_filter_differs_from_upstream": "fba_datapipe_lpm_brightness_filter() in AsteroidOS picks the LPM profile from the input brightness (prof = mce_xlat_int(1,100, 0,max_prof, value)); upstream pins profile 0. Read the patched tree, never the upstream clone.",
+   "profile_top_trap": "fba_als_filter_reset_profiles() fills every unused table slot with lux=INT_MAX and val=100, so scanning a profile for its largest level answers 100 for every profile ever written. The top is the last slot that still carries a lux limit of its own.",
+   "how_to_watch_it_without_waking_a_watch": "mcetool --set-verbosity=debug, then the journal shows builtin-gconf SET, the setting callback, fba_datapipe_execute_brightness_change, mdy_datapipe_execute_brightness, datapipe_set_value and mdy_datapipe_lpm_brightness_cb(): input: a -> b in order. MCE_DISPLAY_OFF is one of the states the level write applies to, so the backlight register moves with the panel off. Restore the verbosity afterwards.",
+   "a_port_can_preset_it": "mce's builtin-gconf.values is a plain key=value list installed to /var/lib/mce/, so a device layer can set /system/osso/dsm/display/display_brightness_lpm=20 in one line, with no kernel patch and no code.",
+   "confidence": "confirmed",
+   "date": "2026-11-16",
+   "source": "mce at SRCREV 51135ea plus meta-asteroid's seven patches, read in a devtool workspace; measured on nemo and on a rubyfish over adb; re-measured on beluga 2026-11-16 against a 2.2-nightly of 2026-10-30 with the ipks sideloaded rather than flashed",
+   "two_sensor_cases_look_different_and_both_are_right": "Where the als is dark the filter has only the ceiling to go on, so the register equals mce_xlat_int of the setting. Where the als reports, the setting rescales the whole profile so its top becomes the setting, which keeps autobrightness and makes the number lux dependent. Do not read the second case as the setting being ignored: step it and check monotonicity instead of one absolute value."
+  },
+  "a_tune_level_ipk_carries_the_last_machines_config": {
+   "summary": "build/tmp-qt6/deploy/ipk is keyed by package architecture, not by MACHINE. A recipe whose PACKAGE_ARCH is tune level, mce for instance at armv7vehf-neon, has exactly one ipk in that tree, and a machine conditional do_install:append rewrites it for everybody.",
+   "how_it_bit": "meta-rubyfish is the only layer that overrides /etc/mce/20als-defaults.ini, through SRC_URI:append:rubyfish plus do_install:append:rubyfish. A rubyfish image build therefore left a rubyfish ambient profile (levels 17..100) inside the shared mce ipk, and sideloading that ipk onto beluga replaced its meta-asteroid default (levels 1..28) without a word. The symptom was a watch that looked like it had a 100 percent ambient top, which is a different fault from the one being investigated.",
+   "how_to_notice": "md5sum the config file on two watches that ship no override of it. They must match. A pre install probe that greps for setting NAMES will not catch it, so read the VALUES of any file a machine layer could own.",
+   "how_to_avoid": "Sideload from a per machine build, or push the known good config file alongside the ipk. <aod-deploy-script> does the second and skips the repair on rubyfish itself.",
+   "confidence": "confirmed",
+   "date": "2026-11-16",
+   "source": "beluga 225791c5 against nemo <serial>; the correct file was recovered from the patched source in the mce WORKDIR and is byte identical to nemo's installed copy"
+  },
+  "a_nightly_takes_a_sideload_when_the_real_abi_fits": {
+   "summary": "An ipk from the local tree carries Depends generated from the build host's own package versions, which out-pin the nightlies. Those lines are shlibdeps arithmetic, not a statement about the binary. Read the binary instead and a feature can be put on a nightly watch in two minutes with no reflash.",
+   "what_to_read": "readelf -V on the binary, and readelf -d for NEEDED. mce at SRCREV 51135ea asks for at most GLIBC_2.38 while the 2.2-nightly ships glibc 2.42, and asteroid-settings asks for Qt_6.11, GLIBCXX_3.4.21 and libasteroidapp6.so.2, all of which the nightly satisfies, although the ipk Depends says libc6 >= 2.43 and libgcc1 >= 15.3.0.",
+   "the_install": "opkg install --force-depends --force-reinstall, and nothing else loosened. --force-overwrite and --nodeps are not needed and would hide a real conflict. Stage into a per watch directory and name the files explicitly: two versions of one package in the same push makes opkg print a solution list and install neither.",
+   "the_rollback": "tar the files the package owns to /tmp on the watch and pull a copy to the host before installing, so recovery needs no network and no feed. Config files a machine layer could own are not in that tar unless they are named.",
+   "when_it_does_not_hold": "a renamed library is a real break, not a version pin: libasteroidapp2 to libasteroidapp6-2 across the Qt6 move is why a 2.1 ipk can never run on 2.2.",
+   "confidence": "confirmed",
+   "date": "2026-11-16",
+   "source": "mce and asteroid-settings from the local whinlatter tree installed onto beluga running the 2.2-nightly of 2026-10-30, feature verified working afterwards"
   }
  },
  "usb_host_side": {

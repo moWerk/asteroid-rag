@@ -6,28 +6,28 @@ working corpus, synced at stop points rather than continuously.
 
 The investigation files label what is actually known. `confidence` is one of
 `confirmed`, `inferred` or `recalled`, and `confirmed` means a named artifact
-exists: a device log, a build, a measurement, a PR. There are 264 such labels
+exists: a device log, a build, a measurement, a PR. There are 270 such labels
 across the files below. Findings that turned out wrong are kept with the
 correction attached, because the dead ends are the part that saves the next
 person time. `watchface_design_spec.json` and the device database are
 prescriptive references rather than investigation records, so they carry no
-per-entry labels, and `pike_ble_arc.json` is a summary whose own header says
-nothing in it was verified where it was written.
+per-entry labels, and `pike_ble_arc.json` is one arc's summary, resolved on
+hardware in 2026-11 and labelled as a whole rather than per entry.
 
 ## Files
 
 | file | what it holds | confidence-labelled entries |
 |---|---|---|
-| `qml_patterns.json` | QML gotchas and Qt5 to Qt6 migration patterns | 91 |
-| `porting_guide.json` | how the fleet's experienced porters make a vendor Android kernel work under AsteroidOS: recurring symptom classes, the patch survey behind them, and per-device arcs | 58 |
-| `platform_and_build.json` | Yocto and Qt/QML platform knowledge, dumping and flashing mechanics | 48 |
+| `qml_patterns.json` | QML gotchas and Qt5 to Qt6 migration patterns | 92 |
+| `porting_guide.json` | how the fleet's experienced porters make a vendor Android kernel work under AsteroidOS: recurring symptom classes, the patch survey behind them, and per-device arcs | 60 |
+| `platform_and_build.json` | Yocto and Qt/QML platform knowledge, dumping and flashing mechanics | 51 |
 | `sol_port_findings.json` | one port start to finish, the Pixel Watch 3: what booted, what did not, and the order it was found in | 45 |
 | `wiki_reference.json` | what the wiki documents and the decisions behind the pages | 12 |
 | `visual_design_guide.json` | design language: typography, colour, layout, ambient/AoD, Qt6 layout tuning | 5 |
 | `recipe_style_guide.json` | bitbake recipe conventions | 5 |
 | `watchface_design_spec.json` | self-contained watchface authoring and Qt6 spec | reference |
 | `20260414_device_db_final.json` | per-device database | reference |
-| `pike_ble_arc.json` | Bluetooth bring-up on the Sony Smartwatch 3: the backports framework shape and the blocker it stopped at | summary |
+| `pike_ble_arc.json` | Bluetooth bring-up on the Polar M600: the backports framework shape, the LE peripheral blocker and the firmware byte that fixed it | summary |
 
 ## Scope
 
@@ -42,10 +42,10 @@ ours.
 Build machine names, the paths that exist only on them, and e-mail addresses
 are substituted on every sync, and the sync refuses to write when a pattern
 gate matches a known-private literal. Against the private originals,
-`platform_and_build.json` is published with 54 lines redacted,
-`porting_guide.json` with 14, `sol_port_findings.json` with 6,
-`watchface_design_spec.json` with 2 and `qml_patterns.json` with 1. The other
-five files are byte-identical.
+`platform_and_build.json` is published with 57 lines redacted,
+`porting_guide.json` with 15, `sol_port_findings.json` with 6,
+`watchface_design_spec.json` with 2, `pike_ble_arc.json` with 2 and
+`qml_patterns.json` with 1. The other four files are byte-identical.
 
 Knowledge in here came from AsteroidOS maintainers and contributors, named at
 the point of use where it is theirs. Correct the record by opening an issue.
