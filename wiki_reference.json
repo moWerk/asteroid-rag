@@ -218,7 +218,7 @@
         "reboot_to_bootloader": "systemctl reboot --reboot-argument=bootloader",
         "reboot_to_recovery": "systemctl reboot --reboot-argument=recovery",
         "launch_app": "EGL_PLATFORM=wayland QT_QPA_PLATFORM=wayland QT_WAYLAND_DISABLE_WINDOWDECORATION=1 invoker --single-instance --type=qt5 /usr/lib/asteroid-appname  (run as ceres)",
-        "screenshot": "screenshottool /home/ceres/screenshot.jpg 3  (saves after 3 second delay)",
+        "screenshot": "screenshottool ~/screenshot.jpg 3  (saves after 3 second delay)",
         "notification": "notificationtool -o add --icon=ios-happy --application='App' --urgency=3 'Title' 'Body'",
         "screen_demo_mode": "mcetool -D on  (keeps screen on — useful during dev)",
         "screen_tap_unlock_off": "mcetool -M disabled",
@@ -231,13 +231,14 @@
       "fastboot_entry": {
         "adb_method": "adb reboot bootloader  (works when watch is running)",
         "catfish_hoki_skipjack": "hold both buttons during boot until fastboot menu appears",
+        "dace": "hold the second button below power while powering on, before the Mobvoi logo appears; holding power for ten seconds power cycles the watch (moWerk, on the watch, 2026-12-10)",
         "dory_bass_lenok_sparrow_swift_wren": "swipe diagonally top-left to bottom-right during first seconds of boot",
         "sawfish_sturgeon": "hold power button at bootlogo until vibration finishes, release, press again quickly",
         "triggerfish_nemo": "hold lower button while powering on"
       },
 
       "package_install": {
-        "scp_to_watch": "scp packagename.ipk root@192.168.2.15:/home/root",
+        "scp_to_watch": "scp packagename.ipk root@192.168.2.15:~",
         "install": "opkg install packagename.ipk",
         "reinstall": "opkg install --force-reinstall packagename.ipk",
         "force_depends": "opkg install --force-depends packagename.ipk  (use with caution — can cause instability)",
@@ -313,6 +314,20 @@
         "matrix_channel": "#Asteroid:matrix.org"
       }
     },
+  "wiki_mechanics": {
+    "confidence": "confirmed",
+    "checked": "2026-12-12 and 2026-12-13, against wiki.asteroidos.org's own API",
+    "extensions": "Cargo, Semantic Rating, Moderation and VisualEditor are installed. VisualEditor is the only true WYSIWYG for this wikitext: the local editors on GitHub are zero-star hobby projects and none of them resolves our templates.",
+    "cargo_is_the_infobox": "Template:Watches declares the table in <noinclude> with #cargo_declare and stores the row in <includeonly> with #cargo_store. The visible infobox is a QUERY over stored rows, so unsaved wikitext renders the box as 'No results' however complete its parameters are.",
+    "cargo_store_has_no_namespace_guard": "The #cargo_store call is unconditional: the template holds no NAMESPACE check at all. A copy of a watch page parked in User: space therefore writes a real row into the Watches table and appears in everything that queries it. Strip the infobox while a draft sits in a sandbox, or keep drafts off the wiki.",
+    "preview_without_publishing": "POST to api.php with action=parse, contentmodel=wikitext, prop=text and a title, and arbitrary wikitext comes back rendered with the real templates, anonymously, saving nothing. disableeditsection=1 and disabletoc=1 clean the output; links and image sources come back relative to the wiki root. This is how a local draft is seen the way a reader will see it.",
+    "html_comments_are_invisible": "Every renderer hides <!-- --> comments, so a draft whose review questions are comments needs them lifted out before rendering if they are meant to be read.",
+    "the_wiki_owns_public_hardware_ground_truth": "moWerk, 2026-12-08: wiki.asteroidos.org is the home for public hardware facts, and this corpus keeps session and build knowledge plus pointers to it. A hardware fact learned here is written to the watch page, not duplicated into the corpus, and the corpus cleanup sweep is the LAST step of that rework, never the first.",
+    "the_fastboot_island": "Useful Commands carries a grouped list of manual fastboot methods and 26 watch pages carry their own, with no link between them, and they already disagree: Useful Commands has hoki on both buttons while the hoki page says all three. The per-watch section is the source of truth, ruled 2026-12-08, and Useful Commands links to it instead of restating it. The anchor is #Manually_getting_to_fastboot on every page, so it must not be renamed.",
+    "the_website_is_not_a_mirror": "https://asteroidos.org/watches/<codename>/ is a watch's install page. https://asteroidos.org/wiki/<slug> is a 301 to wiki.asteroidos.org, so never link the website for wiki content.",
+    "local_review_tool": "A generator in the maintainer's own scripts folder renders a folder of drafts through that parse API into one HTML file, with the comments shown as notes beside the section they belong to."
+  },
+
   "documentation_decisions": [
 
   {

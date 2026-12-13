@@ -1,6 +1,12 @@
 {
   "visual_design_guide": {
 
+    "notification_app_colours_are_brand_colours": {
+      "rule": "The per-app colours in the notification table are the applications' own brand colours and they STAY. Do not propose deriving them from the theme or from the app icon again.",
+      "why": "The colour is how an app is recognised at a glance on a small round screen. Theme-derived colours make every notification look alike.",
+      "decided": "moWerk, during the berseker notification work, 2026-12-01"
+    },
+
     "watchface_legibility_on_device": {
       "rule": "Judge watchface legibility on the real device backdrop at watch size, not on a blank or desktop-sized harness. A face laid out on a large screen (desktop harness, or a phone-class Nemo screen) is routinely too thin and too small once rendered on the ~480px physical watch: strokes vanish and type is unreadable. Adapting such a face for the watch means increasing line/stroke widths and font sizes.",
       "harness": "The uw-script-rework loader harness renders faces over the actual FlatMesh wallpaper (asteroid-wallpapers/full/000-flatmesh.jpg copied in as background.jpg, which is .gitignored) so contrast and placement are judged against the varied colored surface the face will really sit on, never a plain black canvas. The transparent capture path used for store previews is separate and stays on transparent.",

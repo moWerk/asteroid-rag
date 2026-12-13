@@ -526,7 +526,7 @@
       {
         "topic": "beluga_system_clock_wrong_breaks_health_dates",
         "type": "porting_known_issue",
-        "summary": "On beluga the system clock comes up years in the past, and that makes a WORKING health stack look broken. Observed 2026-11-19 on 225791c5: date read Wed Aug 6 2025 after 15 h of uptime, RTC time read 1970-10-22, System clock synchronized = no, NTP service = n/a, and swclock-offset-boot.service was failed with status 2 since boot. asteroid-sensorlogd stamps from the SYSTEM clock, confirmed because its sample 1754455639:131 equals the system date 06:47:19 CEST in the same second the journal logged that step frame. So a walk taken on 2026-11-19 was filed into /home/ceres/.asteroid-sensorlogd/stepCounter/2025-08-06.log while the 2026-11-19.log sat at 0, and a health view asking for today shows nothing although the counter is working. SEPARATE and unexplained: the MCU runs its own clock 2 h 17 m AHEAD of the already wrong system clock. The frame logged at system epoch 1754455639 carried field 6 = 1754463897, which is 09:04:57. asteroid-coprocd does send SysTime to the MCU inside BootNotify 386, so the MCU is not simply inheriting the system value. A reversion was observed ONCE: during a 15 h uptime the clock moved from a hand-set 2026-11-19 back to 2025, evidenced by three 2026-11-19 log samples spanning about 15 minutes and nothing after, with no reboot in between. The journal had rotated, so nothing named the writer. It has NOT recurred: a hand-set date then held across four reboots the same day, so the clock does persist normally and the single reversion is unexplained rather than the rule.",
+        "summary": "On beluga the system clock comes up years in the past, and that makes a WORKING health stack look broken. Observed 2026-11-19 on 225791c5: date read Wed Aug 6 2025 after 15 h of uptime, RTC time read 1970-10-22, System clock synchronized = no, NTP service = n/a, and swclock-offset-boot.service was failed with status 2 since boot. asteroid-sensorlogd stamps from the SYSTEM clock, confirmed because its sample 1754455639:131 equals the system date 06:47:19 CEST in the same second the journal logged that step frame. So a walk taken on 2026-11-19 was filed into ~/.asteroid-sensorlogd/stepCounter/2025-08-06.log while the 2026-11-19.log sat at 0, and a health view asking for today shows nothing although the counter is working. SEPARATE and unexplained: the MCU runs its own clock 2 h 17 m AHEAD of the already wrong system clock. The frame logged at system epoch 1754455639 carried field 6 = 1754463897, which is 09:04:57. asteroid-coprocd does send SysTime to the MCU inside BootNotify 386, so the MCU is not simply inheriting the system value. A reversion was observed ONCE: during a 15 h uptime the clock moved from a hand-set 2026-11-19 back to 2025, evidenced by three 2026-11-19 log samples spanning about 15 minutes and nothing after, with no reboot in between. The journal had rotated, so nothing named the writer. It has NOT recurred: a hand-set date then held across four reboots the same day, so the clock does persist normally and the single reversion is unexplained rather than the rule.",
         "diagnosis": "Check all three before concluding a sensor is dead: date, cat /sys/class/rtc/rtc0/date, and systemctl status swclock-offset-boot. Then list the sensorlogd directory and look at the file NAMES, not just today's file.",
         "domain": "porting",
         "device": "beluga",
@@ -931,6 +931,215 @@
           "misc_is_untouchable_on_nemo": "This bootloader refuses BOTH `fastboot erase misc` ('not support to erase this partition') AND `fastboot flash misc`. misc was therefore the one partition never returned to its stock content - and the watch booted anyway, so on this device misc is not part of the restore."
         },
         "dump_provenance_lesson": "The archive's file mtime said 2026-07-16 and its members 2026-06-17, which sent us chasing a wrong provenance for several exchanges. Both dates were from a COPY made while replaying the port; the dump itself was taken years earlier, before AsteroidOS was ever installed on this watch. Content settled it where metadata could not: misc.img carries the serial <serial>, and userdata is full of com.google.android/dalvik-cache with zero asteroid strings. A filesystem timestamp is not a dump date - which is exactly why a dump manifest must record when the dump was TAKEN."
+      },
+      {
+        "topic": "qualcomm_sahara_ramdump_after_kernel_panic",
+        "date": "2026-11-26",
+        "type": "procedure",
+        "summary": "First crash dump ever taken from an AsteroidOS watch. On Qualcomm watches with CONFIG_QCOM_DLOAD_MODE=y a kernel panic does not reboot: the watch drops off USB and comes back as 05c6:900e 'QHSUSB__BULK' (Product string, Manufacturer 'Qualcomm CDMA Technologies MSM', serial 1234567890ABCDEF). That is the PBL/SBL Sahara protocol in MEMORY DEBUG mode, not a brick, and the whole RAM can be read out over USB without root on the watch and without a firehose loader. The kernel log of the panic is in it. Done on beluga (msm8909w, 4.9.112) 2026-11-26; pstore was empty after the reboot (CONFIG_PSTORE_CONSOLE not set), so the dump was the only record of the panic.",
+        "steps": [
+          "Tool: bkerler edl (edlclient). The Arch package (3.60, installed as a python3.10 egg) fails under python 3.14 with pkg_resources DistributionNotFound 'edlclient==3.60'. Workaround that worked: copy the egg (/usr/lib/python3.10/site-packages/edlclient-3.60-py3.10.egg) to a work dir, make a venv with docopt pyusb pyserial pycryptodome lxml colorama requests passlib, run `PYTHONPATH=<egg copy> <venv>/bin/python -W ignore <egg copy>/EGG-INFO/scripts/edl memorydump` from an empty dump directory. capstone/keystone are optional and not needed.",
+          "Bug in 3.60 on 32-bit targets: sahara.py debug_mode() calls self.parttbl(...) on the 32-bit memory table path and dies with AttributeError: 'sahara' object has no attribute 'parttbl'. Change it to self.ch.parttbl(...) (the 64-bit path already uses self.ch.parttbl_64bit). Line 477 in 3.60.",
+          "Sahara sends its HELLO only once per USB connection. After any failed or finished session edl just prints 'Timed out' forever. A USB reset of the device re-arms it: `python -c 'import usb.core; usb.core.find(idVendor=0x05c6,idProduct=0x900e).reset()'` (no root needed when the device node is accessible, e.g. via the adbusers group/uaccess). Needed before EVERY session; verified twice.",
+          "`edl memorydump` starts with rmrf('memory') in the current directory: move each finished dump elsewhere before the next run or it is deleted. With --debugmode it also needs a logs/ directory in the cwd.",
+          "Do not kill a dump at a fixed timeout: on beluga the full set took about 3 minutes (DDRCS0 0x80000000 + DDRCS1 0xa0000000, 512 MB each, plus OCIMEM, RPM CODERAM/DATARAM/MSGRAM, PMIC_PON, RST_STAT, BGDUMP_1/2, load.cmm). A run cut at 60 s had only 72% of DDRCS0.",
+          "Finding the panic: `strings -n 8 -t x DDRCS*.BIN | grep -E 'Unable to handle kernel (NULL|paging)|PC is at [a-z_]|Kernel panic - not syncing: [A-Za-z]|Internal error: Oops'`. Grep for FORMATTED lines: the bare format strings ('PC is at %s', 'Kernel panic - not syncing: %s') sit in the kernel image in low RAM and look like hits. On beluga the log buffer was near the top of RAM (DDRCS1 + 0xf6c4ef3), so a partial low-memory dump misses it. Then cut the region out: `dd if=DDRCS1.BIN bs=1 skip=$((0x<offset - 0x100>)) count=$((0x2400)) | strings -n 6` gives the Oops, registers and the full backtrace.",
+          "Leaving 900e: beluga came back on its own as a normal boot (18d1:0a03) about 30 minutes after the panic; whether that was a dump-mode timeout or a button press was not established. A Sahara RESET_REQ (cmd 0x7, edl's sahara.cmd_reset after a MEMORY_DEBUG hello) should reboot it on demand but was NOT tested."
+        ],
+        "first_use": "beluga, 22:23 2026-11-26: the first host traffic over the new configfs NCM gadget panicked the kernel (see msm8909_u_ether_ncm_null_skb_panic). The trace from the dump pointed at the exact source line within minutes.",
+        "domain": "porting",
+        "confidence": "steps 1-6 confirmed on beluga 2026-11-26 (one panic, two full dump sessions, USB reset worked both times); step 7 exit path not established, RESET_REQ untested",
+        "contributor": "moWerk + the meta-smartwatch session"
+      },
+      {
+        "topic": "msm8909_u_ether_ncm_null_skb_panic",
+        "date": "2026-11-26",
+        "type": "vendor_kernel_bug",
+        "summary": "Qualcomm's u_ether.c in the 4.9 msm8909w kernels (beluga, rubyfish, triggerfish: identical lines ~797) panics as soon as a host actually uses a configfs NCM link. f_ncm's ncm_tx_tasklet calls ndo_start_xmit(NULL, netdev) on purpose to flush its aggregated NTB; eth_start_xmit then does `if (!test_bit(RMNET_MODE_LLP_IP, &dev->flags) && !is_promisc(cdc_filter)) { u8 *dest = skb->data;` without the `skb &&` that mainline and the other fleet kernels have (hoki 4.14, aurora and sol 5.x, mooneye 4.4 all guard it). The branch only runs once the host has set a non-promiscuous packet filter, i.e. once the host brings the interface up, so mode switches with the host side down pass every test. Trace: 'Unable to handle kernel NULL pointer dereference at virtual address 000000b0', 'PC is at eth_start_xmit+0xac/0x658', '(eth_start_xmit) from (ncm_tx_tasklet+0x3c/0x44)', 'Kernel panic - not syncing: Fatal exception in interrupt', CPU0 swapper in softirq. Fix: add `skb &&` to that condition (device-layer kernel patch), or use RNDIS (needs CONFIG_USB_CONFIGFS_RNDIS, unset on beluga and rubyfish).",
+        "lesson": "A USB network function is only tested when the host side is up and passing traffic. 'The watch has usb0 with an address and the host bound cdc_ncm' proves nothing about the transmit path.",
+        "domain": "porting",
+        "confidence": "beluga: observed panic (n=1) from a Sahara RAM dump; fix verified on beluga, rubyfish and triggerfish.",
+        "contributor": "moWerk + the meta-smartwatch session",
+        "fix_verified": "2026-11-26: `skb &&` patch built into beluga (4.9.112), rubyfish (4.9.232) and triggerfish (4.9.112); with the host link up each did an ssh login over NCM, 50 MB watch->host, 20 MB host->watch and 200 x 1400-byte pings without loss, 0 Oops (beluga >30 min up). hoki (4.14, already guarded) passed the same test."
+      },
+      {
+        "topic": "asus_cdp_port_usb_moded_charging_fallback",
+        "date": "2026-11-27",
+        "type": "porting_gotcha",
+        "summary": "Asus watches (wren confirmed, 3.10.40, CONFIG_CHARGER_ASUS) only reach adb on a direct host port and come up as 18d1:0afe (usb-moded's charging fallback, empty mass_storage) behind hubs. Cause: hub ports offer BC1.2 CDP; the Asus charger code then reports power_supply 'usb' ONLINE=0 and 'ac' ONLINE=1 even though android_usb reaches CONFIGURED with the host. usb-moded tracks only the usb supply, concludes 'disconnected' and never leaves the fallback. A direct laptop port is SDP, the usb supply is online, usb-moded's no-type fallback picks the PC path. It is not a USB 3 issue (the watch only ever talks to the hubs' USB 2 half) and not enumeration timing (the bus reset arrives in ~230 ms).",
+        "fix": "usb-moded's own override, off by default: [udev] android_tracking = 1 (e.g. /etc/usb-moded/30-android-tracking.ini). usb-moded then treats android_usb CONFIGURED as online/USB = pc. Verified on wren's 2.2 July nightly: CDP at 2763 s, adb_mode at 2767 s on a Sabrent hub port. Candidate default for every android_usb watch; regression tests on other android_usb watches pending.",
+        "diagnostic": "dmesg '[USB] set_chg_mode: ASUS CDP' vs 'USB'; /sys/class/power_supply/{usb,ac}/online; android0/state; usb-moded journal stays silent on the CDP plug-in. A logger started from an adb shell dies with the adb session at unplug: run it with systemd-run.",
+        "domain": "porting",
+        "confidence": "confirmed on wren (one watch, several plug-ins on hub and direct port); other Asus watches (sparrow, anthias) not checked",
+        "contributor": "moWerk + the meta-smartwatch session"
+      },
+      {
+        "topic": "copied_serialno_in_img_info_cmdline",
+        "date": "2026-11-27",
+        "type": "porting_gotcha",
+        "summary": "Never paste a device's /proc/cmdline into a port's img_info cmd_line: it carries that one watch's androidboot.serialno. The bootloader appends each unit's own serial after the boot image's arguments, so the key then appears twice. Anything reading the FIRST occurrence (usb-moded's android_get_serial_from_cmdline uses strstr; a `head -n 1` in a shell script) gives every unit of the model the porter's serial, which breaks `adb -s` and the docking tools. It stayed hidden for years because meta-oe's android-gadget-setup rewrote iSerial with a greedy sed (= the LAST value) at every adbd start; once usb-moded drives the gadget alone (asteroid#48 series) it surfaces. Found on anthias 2026-11-27 (img_info since 2016: <img-info-serial> vs the unit's <unit-serial>); sprat and swift carry the same.",
+        "fix": "Remove androidboot.serialno from img_info (device layer), and parse the LAST occurrence wherever the serial is read (usb-moded patch 0009 + init_ffs/init_gfs `tail -n 1` in the usb-moded series). Check with: tr ' ' '\\n' < /proc/cmdline | grep -c '^androidboot.serialno=' (must be 1).",
+        "domain": "porting",
+        "confidence": "confirmed on anthias (both serials in /proc/cmdline, iSerial = the copied one on the series image, the real one on the 2.1 image); sprat/swift by reading img_info only",
+        "contributor": "moWerk + the meta-smartwatch session"
+      },
+      {
+        "topic": "swift_wcnss_bt_wifi_coex_drops",
+        "date": "2026-12-01",
+        "type": "hardware_behavior",
+        "summary": "swift (Asus ZenWatch 3, MSM8909w/APQ8009w, WCNSS/pronto: one radio for BT and WLAN, BT over SMD) keeps an LE link to the phone (Gadgetbridge) well, but drops it under Wi-Fi traffic, and the reconnects fail for the same reason. Measured with the phone's full HCI snoop (read unrooted through `adb bugreport`): Wi-Fi off 7 h in total (blocks of 62 min and 6 h), 0 drops; Wi-Fi connected and idle 3.2 drops/h; 20 MB transfers 40 % of the time, 0 to 12 drops/h depending on the hour. Under load the phone's connect attempts end in 0x3e (Connection Failed to be Established) in 82 % of the cases during a transfer and 44 % between transfers: swift advertises, the phone sends CONNECT_IND, swift's controller never answers, its host sees nothing. Recovery is phone-driven. Three swift-side remedies tested with no effect: advertising off/on on the controller, a BT power cycle, and switching Wi-Fi off for 30 s once an outage reaches 12 s (alternating A/B: 69/68/15/34 s with the cut, 17/54/19 s without). prima's BtcExecutionMode=4 (smart, BT weighted) in WCNSS_qcom_cfg.ini gave 3 and 2 drops/h against 11.6, ~8 and 0 for the default in alternating hours: hour-to-hour spread exceeds any effect, not established; the image has no iwpriv to read the value back. prima's host BTC events (netlink WLAN_NL_MSG_BTC) cover Classic only, nothing for LE.",
+        "fix": "None on the watch side. Treat as a known WCNSS coex limit: BT is stable with Wi-Fi off and drops under Wi-Fi traffic. A reconnect helper on swift is pointless (recovery is set by the phone's retries). Measure with the phone's HCI snoop, not the watch's btmon (Gadgetbridge resets swift's clock by hours). Firmwared on the wrynose image looks in /vendor/firmware, then /system/etc/firmware, so the ini under /system in the rootfs is the one loaded.",
+        "domain": "porting",
+        "confidence": "confirmed by measurement on one swift with one phone (Android, Gadgetbridge), 2026-11-29 to 2026-12-01; the BtcExecutionMode result is inconclusive, not negative",
+        "contributor": "moWerk + the meta-smartwatch session"
+      },
+      {
+        "topic": "swift_battery_gauge_false_empty_shutdown",
+        "date": "2026-12-01",
+        "type": "porting_gotcha",
+        "summary": "swift's battery level jumps: mce logged battery_level 57 -> 33 -> 57, 55 -> 7 -> 55, 53 -> 0 within minutes at a real level of about 55 %, and later 79 -> 100 on VBUS. DSME's batterytracker acts on the false 0 ('Battery empty shutdown requested') and powers the watch off. Seen 2026-11-30 02:58 on the wrynose image, on battery, under Wi-Fi load. The kernel has both the qpnp BMS and an stc3117 gauge (reg_debug lines in dmesg); which one feeds power_supply/battery was not checked.",
+        "fix": "Not investigated. First step: log /sys/class/power_supply/{battery,bms}/capacity and voltage_now every few seconds across a drop, and check which gauge the battery supply reads.",
+        "domain": "porting",
+        "confidence": "observed once with a full journal (mce + DSME lines); cause unknown",
+        "contributor": "moWerk + the meta-smartwatch session"
+      },
+      {
+        "topic": "mtk_3_10_cfg80211_ethtool_drvinfo_panic",
+        "date": "2026-12-05",
+        "type": "porting_gotcha",
+        "summary": "pike (Polar M600, MT2601 + MT6630, kernel 3.10.57): the first power-on of the WLAN function (echo 1 > /dev/wmtWifi) panics the kernel, NULL dereference at 0x4c in udev-worker or systemd-networkd (ioctl SIOCETHTOOL). The MediaTek WLAN driver has no ethtool ops, so the 3.10 cfg80211 installs cfg80211_ethtool_ops, whose cfg80211_get_drvinfo reads wiphy_dev(wiphy)->driver->name; the driver leaves set_wiphy_dev() out on purpose (comment in wlanNetCreate), so the wiphy has no parent. systemd 257's udev builtins net_driver (50-udev-default.rules) and net_setup_link, and networkd, all send ETHTOOL_GDRVINFO as soon as wlan0 appears; skipping both udev rules only moved the crash to networkd. mooneye (4.4 kernel, same driver code) is immune: 4.4 cfg80211 no longer installs default ethtool ops, so the request returns EOPNOTSUPP. Any 3.10 MediaTek watch with this driver family is a candidate.",
+        "fix": "Kernel patch: give wlan0 its own ethtool_ops with a get_drvinfo that names the driver (cfg80211 only replaces the default ops). Proven on pike by RAM boot: wlan0 up, udev ID_NET_DRIVER=mt6630_wlan, connman connect + ping, 0 oops. P2P/AP netdevs share the parentless-wiphy problem but are only created by writes of S/P/A to /dev/wmtWifi. Factory MAC: pike's nvram partition has the BinRegion layout of mooneye (WIFI record 514 bytes); hand its first 512 bytes to WIFI_IOCTL_SET_NVRAM (_IOW('k',0x1a,int)) before power-on. A 3.10 kernel's uname -v cannot tell two reproducible builds apart: prove the running kernel with /proc/kallsyms.",
+        "domain": "porting",
+        "confidence": "confirmed on one pike, 2026-12-05 (3 panics, source read, fix RAM-booted and tested)",
+        "contributor": "moWerk + the meta-smartwatch session"
+      },
+      {
+        "topic": "sensorfw_compasschain_bind_now",
+        "date": "2026-12-05",
+        "type": "porting_gotcha",
+        "summary": "No QCompass / rotation sensor through sensorfw on our Yocto builds: libcompasschain-qt6.so uses symbols of downsamplefilter, declinationfilter, avgaccfilter and magcalibrationchain without linking them, sensord loads those from Dependencies() only after the plugin itself, and oe-core's SECURITY_LDFLAGS (-z relro -z now) makes every plugin BIND_NOW, so dlopen fails ('undefined symbol: _ZN16DownsampleFilter10setTimeoutEi' or MagCalibrationChain::resetCalibration) and the plugin is marked invalid until sensorfwd restarts. Seen on nemo, pike (plugin has FLAGS BIND_NOW) and aurora. compasschain is the only one of the 62 plugins needing another plugin's symbols. Clean A/B on aurora from a fresh boot with only a QtSensors Compass client: master gives 0 readings and the undefined-symbol error, the relro-only build gives headings at once. A loadPlugin by hand marks the plugin invalid until sensorfwd restarts, so test from a fresh boot.",
+        "fix": "Candidate: SECURITY_LDFLAGS = \"${SECURITY_X_LDFLAGS}\" in sensorfw_git.bb (relro only, oe-core's own precedent for the Xorg modules); verified cold after a reboot on nemo (headings at 76 s). Device-only alternative: preload the dependency plugins over D-Bus (loadPlugin) at sensorfwd start, racy. moWerk chose the meta-asteroid PR (prepared 2026-12-05, awaiting his read-back).",
+        "domain": "porting",
+        "confidence": "mechanism confirmed on nemo; clean before/after on aurora (2026-12-05); same error on pike",
+        "contributor": "moWerk + the meta-smartwatch session"
+      },
+      {
+        "topic": "lte_reference_stack_kinwatch_eos",
+        "date": "2026-12-10",
+        "type": "reference",
+        "summary": "Working LTE on an AsteroidOS SW5100 watch exists out of tree: stianlaa (Stian) brought up LTE data on the Pixel Watch 2 LTE variant (codename eos) in github.com/kinwatch/meta-smartwatch, a fork of AsteroidOS/meta-smartwatch under the kinwatch org (not under his user, so org and user searches miss it). moWerk 2026-12-10: use it as the reference to bring LTE up on catfish and every watch with a modem.",
+        "stack": [
+          "Sailfish ofono with the AIDL binder plugin stack (ofono-binder-plugin, libgbinder-radio 1.6.7, gbinder.conf ApiLevel=33): commits 9dffc540, 5202154c, 85420727",
+          "data path: rmnet + IPA kernel modules autoloaded, a modem-online oneshot (lte-data): f4a6eb86, 089e7797",
+          "connman's ofono plugin manages cellular routing: 85dea8a1, 089e7797",
+          "modem EFS: stop rmt_storage wiping it each boot (branch feature/rmt-storage-efs-persist); eSIM VDDIO rail kept out of LPM"
+        ],
+        "where": {
+          "lte_on_aurora_layer": "June 2026 commits in meta-aurora (a6d287ed: port Pixel Watch 2 to the LTE (eos) variant)",
+          "eos_6_6": "branch eos-6.6: meta-eos on GKI 6.6 (fc6840a1, 2026-07-31)",
+          "other_branches": "lte-support, fix/usb-serial-from-bootconfig, fix/usb-moded-adb-boot-reliability, fix/aurora-wifi-quiet-in-suspend, fix/thermal-engine-no-cpu-cap, feature/rmt-storage-efs-persist, fix/libgbinder-radio-1.6.7"
+        },
+        "relevance": "meta-sw5100 rework: eos is a fourth SW5100 port, on kernel 6.6, so the kernel version must stay device data. Stian's fix/usb-serial-from-bootconfig addresses the aurora USB serial / mass-storage boots seen 2026-12-10, which the usb-moded update to mer70+ (bootconfig serial, meta-asteroid#344) also fixes.",
+        "status": "read from the GitHub history only; not built or tested by us"
+      },
+      {
+        "topic": "kido_rulings_sw5100_rework_2026_12_12",
+        "date": "2026-12-12",
+        "type": "maintainer_ruling",
+        "summary": "kido (FlorentRevest) answered the nine meta-sw5100 questions (via moWerk, DM, 2026-12-12). Binding for the SW5100 rework (aurora, sol, dace, eos) and, where noted, fleet-wide.",
+        "rulings": {
+          "1_container_data_format": "OK: one shared start script reading per-device lists (mask-rc, disable-services, delete-lines, props), overlay/ for whole files, pre-start.d hooks.",
+          "2_aurora_slot": "He does not remember which slot his aurora boots and is travelling without it; maybe the README or PR description says how it was flashed. He never saw it drop to fastboot, but it sometimes reboots to the AsteroidOS logo, possibly kernel on one slot and a broken rootfs. => keep the parser following the booted slot and failing loudly.",
+          "3_aurora_istats_sink": "An oversight. Check whether shipping aurora-stats-service helps; rebuild it if necessary.",
+          "4_nanohub": "Move aurora to Google's e77e483 + 829edc9 plus the refreshed 0008 as well: 'the more upstream aligned, the better'.",
+          "5_qpa_qcom_bsp_patches": "Fleet-wide issue: ports ship the QCOM_BSP/sync.h patches and related flags in qt6-qpa-hwcomposer-plugin and nobody remembers why. He wants them cleaned up across ALL ports; most ports probably do not need them.",
+          "6_unscoped_lxc_dnsmasq": "A mistake. Rule: watch layers should basically never affect things fleet-wide (scope every bbappend to its machine/SoC override).",
+          "7_prebuilt_stock_ko": "Not OK upstream (dace's :stock modules). Ideally rebuilt from source.",
+          "8_order": "Land the aurora (meta-sw5100) series first; #332 rebases after.",
+          "9_boot_completed_underclock": "He does not remember the context of 'as mentioned above'. Wants the containers to set sys.boot_completed. Sees it as part of unifying the underclock mess across ALL ports. No opinion on details: 'do what makes most sense'."
+        },
+        "follow_ups": [
+          "SW5100 container sets sys.boot_completed (sol measured: stock post-boot leaves the boot performance profile; aurora: check its suspend storm with sleep_disabled=0 under full post-boot tuning)",
+          "fleet-wide underclock unification (with kido's meta-asteroid#292 / meta-smartwatch#329)",
+          "fleet-wide qpa hwcomposer flag/patch cleanup (fits the env-flag sweep: QT_OPENGL_NO_BGRA, QPA_HWC_FORCE_GLES, GLYPH_CACHE)",
+          "aurora-stats-service: ship or rebuild",
+          "dace: rebuild the :stock modules from source"
+        ]
+      },
+      {
+        "topic": "sw5100_boot_completed_qbg_suspend_storm",
+        "date": "2026-12-12",
+        "summary": "Setting sys.boot_completed in the SW5100 HAL container runs the vendor post-boot scripts (walt governor, DDR/bus tuning, core_ctl) and clears qcom-lpm sleep_disabled. On sol that is fine (99.3 % asleep either way). On aurora sleep_disabled=0 causes a suspend storm: every resume is 'Resume caused by IRQ 153, qbg-sdam' (fuel gauge), 638 suspends + 23 fails in 15 min, 2 % asleep, ~16 %/h. With boot_completed and sleep_disabled written back to 1 after kernel-post-boot and qcom-post-boot finished: 98.5 % asleep.",
+        "fix": "meta-sw5100 sw5100-android-boot: SW5100_ANDROID_BOOT_COMPLETED=1 + SW5100_LPM_SLEEP_DISABLED=1 (aurora), wait until both post-boot services have started AND stopped before writing.",
+        "traps": [
+          "A first A/B was confounded: a suspend followed by a VBUS return leaves mce_mux held on aurora WITHOUT the prop (same as sol's replug wake loop); always measure from a fresh boot.",
+          "aurora's underclock (WantedBy=basic.target) ordered After=android-boot-completed creates an ordering cycle (basic.target -> underclock -> boot-completed -> lxc-android -> after basic.target); move it to multi-user.target.",
+          "post-boot also starts vendor.msm_irqbalance, which exits at once on SW5100 kernels (no cpu rq-stats) and is restarted every 5 s: disable it in the container's disable-services list."
+        ]
+      },
+      {
+        "topic": "sw5100_istats_sink_libgbinder",
+        "date": "2026-12-12",
+        "summary": "Vendor daemons in the SW5100 container (mcu_mgmtd, pixelstats) report metrics to android.frameworks.stats.IStats/default. The container must declare it (mcu_mgmtd exits after 20 retries otherwise, reloading the MCU firmware) but nothing provides it: statsd only exports android.os.IStatsd. Result: a lazy-start attempt and log lines once a second forever (sol: 240 lines/min). A host-side provider through libgbinder fixes it: 240 -> 1 line/min on sol, 0 on aurora.",
+        "how": "libgbinder >= 1.1.40: gbinder_servicemanager_new2('/dev/binder','aidl3','aidl3') (Android 13 and 14), new_local_object(sm,'android.frameworks.stats.IStats',handler), gbinder_local_object_set_stability(obj, GBINDER_STABILITY_VINTF), add_service_sync('.../IStats/default'). reportVendorAtom is oneway code 1: return NULL.",
+        "traps": [
+          "AIDL meta transaction codes are FIRST_CALL_TRANSACTION + id: getInterfaceVersion = 0x00ffffff, getInterfaceHash = 0x00fffffe (one higher than the bare ids); verify with `service call <name> 16777215` inside the container.",
+          "V1 interface hash ee0b303cae7889e83a6a198c9b33781ad74ae633 (from the -V1-ndk.so strings), same on aurora and sol."
+        ]
+      },
+      {
+        "topic": "nanohub_google_drop_on_close_backport",
+        "date": "2026-12-12",
+        "summary": "Google fixed the nanohub receive-pool exhaustion (stalled/unread channels) in e77e483 + 829edc9 on android-msm-sw5100-5.15-android15-qpr2. aurora's nanohub rev 58eca049 (eos android13 branch) lacks them; they cherry-pick with one trivial conflict each (the device_configs channel table: aurora has 13 channels, no pele/bt/touch_kernel; add the new 4th field, true only on 'nanohub' for e77e483, then 829edc9's true flags). kido's per-channel quota patch rebases on top. sol's rev 3b5b0641 also sits on android-msm-eos-5.15-android14-wear (a superset of aurora's two extra commits) but moves the display code into a separate mcu_display module, so switching aurora's rev drags the display chain along.",
+        "traps": [
+          "'nanohub: Discarded N buffers on release' is NOT proof the new code runs: that pr_info already existed. Compare /sys/module/nanohub/notes/.note.gnu.build-id with the built .ko instead.",
+          "Regenerated patches need an Upstream-Status line or do_patch fails the QA check."
+        ]
+      },
+      {
+        "topic": "qpa_hwcomposer_qcom_bsp_sync_h_patches",
+        "date": "2026-12-12",
+        "summary": "The 0002 QCOM_BSP and 004 sync.h patches for qt6-qpa-hwcomposer-plugin (files in meta-asteroid, applied per port). At plugin rev 998956ae: sync.h is already included by hwcomposer_backend.h (004 is redundant everywhere). QCOM_BSP is tested by neither the plugin nor libhybris; it only adds a dirtyRect field to hwc_layer_1_t in some devices' hardware/hwcomposer.h, and the plugin includes android-config.h first. Needed only where the device's hwcomposer.h has the #ifdef AND android-config.h does not define it: bass, dory/smelt/sparrow/sturgeon (hybris-m-msm8226), nemo, wren. Not needed: anthias (config defines it), sawfish, swift, and the armv7 oreo/pie32/pie64 tarballs (beluga, medaka, narwhal, ray, firefish, catfish, triggerfish); sprat unchecked.",
+        "method": "Build the plugin with and without both patches (SRC_URI:remove in local.conf, RM_WORK_EXCLUDE the recipe) and compare sections with the ARM cross objcopy: anthias and narwhal byte-identical, wren .text differs (control). Host objcopy cannot read ARM: an empty extraction compares 'identical'.",
+        "status": "meta-smartwatch#411 (fleet), aurora part in the SW5100 series."
+      },
+      {
+        "topic": "qt6_glyph_cache_workaround_noop",
+        "date": "2026-12-12",
+        "summary": "QT_ENABLE_GLYPH_CACHE_WORKAROUND only sets workaround_brokenFBOReadBack (qtbase 6.11.3 qopenglcontext.cpp:728-758), read only by the QPainter-on-GL glyph cache; Qt Quick text uses QSGRhiTextureGlyphCache. Qt also auto-enables it for Adreno 2xx-6xx and Mali-4xx. Measured no difference on 13 watches; the variable only changes anything on other GPUs (Adreno 702 in aurora/sol). meta-asteroid#361.",
+        "related": "Env-flag sweep (kido's July list): QT_OPENGL_NO_BGRA and QPA_HWC_FORCE_GLES droppable on triggerfish, beluga, catfish, rubyfish, belugaxl; narwhal keeps FORCE_GLES (+0.8 points render-thread CPU without it, every run). Panel colours only judged from compositor readback."
+      },
+      {
+        "topic": "mainline_watches_legacy_gadget_owns_udc",
+        "date": "2026-12-12",
+        "summary": "rinato (CONFIG_USB_CDC_COMPOSITE=y, g_cdc) and sparrow-mainline (CONFIG_USB_ETH=y, g_ether) build a legacy USB gadget into the kernel; it binds the UDC at boot, so usb-moded's configfs gadget g1 never binds: no adb, no developer_mode IPv4. sparrow-mainline's old init_gfs 'RNDIS hack' only ever set 192.168.2.15 on g_ether's usb0. Check with /sys/class/udc/<udc>/function.",
+        "rinato": "Gear 2 on linux-next 6.13 (casept/linux-samsung-smartwatch, rinato_debug_defconfig, CONFIG_CMDLINE_FORCE root=/dev/mmcblk0p14 console=ttyGS0). Flash: heimdall flash --BOOT boot.img --USER rootfs.ext4 in download mode (hold button to 'Rebooting', press repeatedly for the menu, DOWNLOAD). Partitions: boot p5 (8 MB), user p14 (rootfs, kernel in /boot). Reach it over g_cdc's ECM with IPv6 link-local + ssh root (no password); NetworkManager drops the link-local unless the interface has a link-local-only profile. Backup over ssh: dd of p5 and p14 via exec, busybox tar lacks the GNU options. libcomposite is a module once g_cdc is gone: modprobe it before looking for configfs usb_gadget."
+      },
+      {
+        "topic": "usb_moded_mer71_and_configfs_details",
+        "date": "2026-12-12",
+        "summary": "usb-moded 0.86.0+mer71 (454cbddc, master 5c97987) contains the bootconfig serial lookup (2365d63 = AsteroidOS's old 0006) and 5f636ff: POWER_SUPPLY_USB_TYPE ([SDP]/[CDP] = pc, [DCP] = charger) overrides REAL_TYPE/TYPE when present and not Unknown; check usb_type on each watch on a pc. configfs_init writes [android] idVendor/idProduct RAW to configfs (kernel parses base 0: use 0x18D1), android_set_vendorid parses hex itself. usb-moded writes serial (cmdline last wins only with AsteroidOS 0009, else first) and only the RNDIS ethaddr (from /etc/modprobe.d/g_ether.conf); NCM MACs must be set before bind by whoever creates ncm.usb0. It never removes configfs functions (configfs_unregister_function is unused).",
+        "traps": [
+          "4.9 msm gadget (beluga): creating a SECOND ncm instance next to a bound gadget gave ENODEV on writes and its rmdir hung the kernel (needed a button reset). Read configfs only on a live watch.",
+          "Host: a-d-b's 70-asteroid-docking-bay.rules runs `ip link set dev $name up` while $name is still usb0, before the rename to enp...: exit 1, the cdc_ncm interface stays DOWN, no link-local, no ssh to NCM watches. Fix: a late 99-*.rules file. NetworkManager deliberately leaves cdc_ncm unmanaged on this host, so NCM watches never get host IPv4 there."
+        ]
+      },
+      {
+        "topic": "rig_measurement_traps_2026_12",
+        "date": "2026-12-12",
+        "summary": "Residency/drain measurement traps found on the rig.",
+        "traps": [
+          "a-d-b drain ops can shut the watch down (aurora ~10 s after drain-window start, sol at drain/stop): counters are lost. For residency windows use POST /api/off + /api/on and snapshot uptime vs /proc/timer_list 'now at' before and after.",
+          "An on-watch script with `sleep N` only advances while the watch is awake (CLOCK_MONOTONIC): on a watch asleep 99 % it barely runs. Drive windows from the host.",
+          "/var/tmp on AsteroidOS is cleaned at boot: result files there vanish after a drain op shutdown.",
+          "After any suspend followed by a VBUS return, aurora and sol can hold mce_mux (and mce_display_on) with the display off; reboot between A/B arms. Lead (code reading only): AsteroidOS mce patch 0004 overwrites csi_lpm_request_pc without cancelling it, which would leak a dbus_call lock.",
+          "The charge counter moves in ~4.5 mAh steps: a 30 min or 1 h window gives one or two steps, not a current; take residency instead."
+        ]
+      },
+      {
+        "topic": "anthias_renders_black_20261106",
+        "date": "2026-12-11",
+        "summary": "anthias on image 20261106180956 renders black on 2 of 2 cold boots: asteroid-launcher logs ~70 'Failed to link shader program' per second, the display commits ~5 frames/s, the launcher is OOM-killed every 6-10 min, apps die with SIGILL/SEGV. wren (same SoC, same image) is fine. Not investigated."
       }
     ]
   }
